@@ -7,15 +7,16 @@
 ; transfers from the disk to memory. See docs/boot-rom-spec.md of
 ; tim011-rom.
 ;
-; The sector copies itself to FC00h, maps RAM over all 64 KB so that a
-; logical address L is the physical address 40000h + L, reads the game to
-; 100h, stops the motor and jumps to the game. It reads without interrupts,
-; by asking the controller for its state.
+; The sector copies itself to FC00h and maps RAM over all 64 KB, so that a
+; logical address L is the physical address 40000h + L. Then it reads the
+; picture of the map to 100h and copies it to the video memory, reads the
+; game to 100h over it, stops the motor and jumps to the game. It reads
+; without interrupts, by asking the controller for its state.
 ;
 ; The diskette has 80 cylinders, 2 heads and sectors 17 to 21 of 1024
-; bytes. The game begins in sector 18 of head 0, cylinder 0, and fills the
-; sectors one after the other. mkdisk writes the count of its sectors into
-; the bytes at `count`.
+; bytes. The picture begins in sector 18 of head 0, cylinder 0, and the game
+; follows it; each fills whole sectors one after the other. mkdisk writes
+; the counts of their sectors into the bytes at `count`.
 
 	.module boot
 	.hd64
@@ -24,13 +25,15 @@ FDC_STATUS = 0x80
 FDC_DATA = 0x81
 FIRST = 17		; the first sector of a track
 LAST = 21		; the last sector of a track
-GAME = 0x0100		; where the game is loaded and started
+GAME = 0x0100		; where the picture and the game are loaded
 HERE = 0xfc00		; where this sector runs
 
 	.area	_CODE
 boot:
 	jr	start
 count:	.dw	0		; sectors of the game; mkdisk fills it in
+pictures:
+	.dw	0		; sectors of the picture of the map
 
 start:
 	di
@@ -54,22 +57,50 @@ go:
 	ld	a,#0x6e
 	out0	(0x32),a	; DCNTL
 
-	ld	hl,(count)
-	ld	(left),hl
-	ld	hl,#GAME
-	ld	(dest),hl
-	xor	a
-	ld	(cyl),a
-	ld	(head),a
 	ld	a,#FIRST + 1
 	ld	(sector),a
+	ld	hl,(pictures)
+	call	load
+	call	show
+	ld	hl,(count)
+	call	load
+	; The motor stops when its line goes to 0.
+	xor	a
+	out0	(0x0b),a
+	ld	a,#0x10
+	out0	(0x0a),a
+	jp	GAME
 
-next:	; Reads the sectors of one head of one cylinder.
-	ld	hl,(left)
+; Copies 32 KB from GAME to the video memory: 128 columns of 256 rows, the
+; port of column c and row r being 8000h + c * 256 + r.
+show:	ld	hl,#GAME
+	ld	b,#0x80
+1$:	ld	c,#0
+2$:	ld	a,(hl)
+	out	(c),a
+	inc	hl
+	inc	c
+	jr	nz,2$
+	inc	b
+	jr	nz,1$
+	ret
+
+; Reads HL sectors to GAME, from where the last read ended.
+load:	ld	(left),hl
+	ld	hl,#GAME
+	ld	(dest),hl
+next:	ld	hl,(left)
 	ld	a,h
 	or	l
-	jp	z,done
-	; n = the sectors left on this track, but no more than the game needs.
+	ret	z
+	; The heads go to the cylinder first, if they are not there.
+	ld	a,(at)
+	ld	b,a
+	ld	a,(cyl)
+	cp	b
+	call	nz,seek
+	; n = the sectors left on this track, but no more than are wanted.
+	ld	hl,(left)
 	ld	a,(sector)
 	ld	b,a
 	ld	a,#LAST + 1
@@ -147,22 +178,22 @@ next:	; Reads the sectors of one head of one cylinder.
 	; when the DMA channel did not end it.
 	ld	a,b
 	and	#0xc0
-	jr	nz,5$
+	jr	nz,3$
 	ld	a,c
 	or	a
-	jr	z,3$
-	jp	fail
-5$:	cp	#0x40
+	jp	nz,fail
+	jr	4$
+3$:	cp	#0x40
 	jp	nz,fail
 	ld	a,c
 	cp	#0x80
 	jp	nz,fail
-3$:	; The DMA channel must have moved every byte.
+4$:	; The DMA channel must have moved every byte.
 	in0	a,(0x30)
 	bit	7,a
 	jp	nz,fail
 
-	; dest += n * 1024, left -= n
+	; dest += n * 1024, left -= n, sector += n
 	ld	a,(n)
 	ld	c,a
 	add	a,a
@@ -178,37 +209,40 @@ next:	; Reads the sectors of one head of one cylinder.
 	or	a
 	sbc	hl,bc
 	ld	(left),hl
-	; The next head, or the next cylinder.
+	ld	a,(sector)
+	add	a,c
+	ld	(sector),a
+	; At the end of the track: the other head, or the next cylinder.
+	cp	#LAST + 1
+	jp	nz,next
 	ld	a,#FIRST
 	ld	(sector),a
 	ld	a,(head)
 	xor	#1
 	ld	(head),a
 	jp	nz,next
-	ld	hl,(left)
-	ld	a,h
-	or	l
-	jp	z,done
 	ld	a,(cyl)
 	inc	a
 	ld	(cyl),a
-	; Seek, and ask for the state until the seek has ended.
-	ld	a,#0x0f
+	jp	next
+
+; Moves the heads to cylinder `cyl` and waits until they are there.
+seek:	ld	a,#0x0f
 	call	put
 	xor	a
 	call	put
 	ld	a,(cyl)
 	call	put
-4$:	ld	a,#0x08
+1$:	ld	a,#0x08		; Sense Interrupt Status
 	call	put
 	call	get
 	cp	#0x80
-	jr	z,4$		; no interrupt yet: a result of one byte
+	jr	z,1$		; no interrupt yet: a result of one byte
 	ld	b,a
 	call	get
 	ld	c,a
 	bit	5,b
-	jr	z,4$
+	jr	z,1$
 	; The seek must end normally, on the cylinder asked for.
 	ld	a,b
 	and	#0xc0
@@ -216,18 +250,12 @@ next:	; Reads the sectors of one head of one cylinder.
 	ld	a,(cyl)
 	cp	c
 	jp	nz,fail
-	jp	next
-
-done:	; The motor stops when its line goes to 0.
-	xor	a
-	out0	(0x0b),a
-	ld	a,#0x10
-	out0	(0x0a),a
-	jp	GAME
+	ld	(at),a
+	ret
 
 fail:	; A sector that cannot be read: the computer stops.
 	halt
-	jp	fail
+	jr	fail
 
 ; Sends the byte in A to the controller.
 put:	ld	d,a
@@ -249,7 +277,8 @@ get:	in0	a,(FDC_STATUS)
 
 left:	.dw	0
 dest:	.dw	0
-cyl:	.db	0
+cyl:	.db	0		; the cylinder to read
+at:	.db	0		; the cylinder where the heads are
 head:	.db	0
 sector:	.db	0
 n:	.db	0

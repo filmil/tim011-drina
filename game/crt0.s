@@ -23,7 +23,6 @@
 	.area	_HOME
 	.area	_GSINIT
 	.area	_GSFINAL
-	.area	_IMAGE
 	.area	_INITIALIZER
 	.area	_INITIALIZED
 	.area	_DATA

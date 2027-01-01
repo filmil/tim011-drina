@@ -98,19 +98,6 @@ static void bar(uint8_t col, uint8_t row, uint8_t value)
         fill(col + i, row, 1, 7, i < value ? 0x3f : 0x15);
 }
 
-/* Copies a block of the map picture back onto the screen. */
-static void restore(uint8_t col, uint8_t row, uint8_t w, uint8_t h)
-{
-    vx = col;
-    vy = row;
-    vw = w;
-    vh = h;
-    vsrc = screen_image + (uint16_t)col * 256 + row;
-    vstride = 256;
-    vmode = V_COPY;
-    vblit();
-}
-
 static void draw_unit(uint8_t i)
 {
     const unit_t *u = &units[i];
@@ -155,43 +142,39 @@ static void cursor_block(uint8_t col, uint8_t row)
     cur_h = h;
 }
 
-void draw_cursor(void)
+/* What the cursor covers, saved before it is drawn. */
+static uint8_t under_cursor[CURSOR_W / 4 * CURSOR_H];
+
+static void cursor_blit(uint8_t mode, const uint8_t *src)
 {
-    cursor_block(cursor_col, cursor_row);
     vx = cur_col;
     vy = cur_row;
     vw = cur_w;
     vh = cur_h;
-    vsrc = cursor_picture + cut_left * CURSOR_H + cut_top;
+    vsrc = src;
     vstride = CURSOR_H;
-    vmode = V_OR;
+    vmode = mode;
     vblit();
 }
 
-/* Takes the cursor away from a hex: the map comes back, and the units that
-   it touched. */
-void erase_cursor(uint8_t col, uint8_t row)
+void draw_cursor(void)
 {
-    uint8_t i, ux, uy;
-    cursor_block(col, row);
-    restore(cur_col, cur_row, cur_w, cur_h);
-    for (i = 0; i < NUNIT; i++) {
-        if (!units[i].on_map)
-            continue;
-        ux = (hex_x(units[i].col, units[i].row) - UNIT_W / 2) / 4;
-        uy = hex_y(units[i].row) - UNIT_H / 2;
-        if (ux + UNIT_W / 4 > cur_col && ux < cur_col + cur_w &&
-            uy + UNIT_H > cur_row && uy < cur_row + cur_h)
-            draw_unit(i);
-    }
+    cursor_block(cursor_col, cursor_row);
+    cursor_blit(V_SAVE, under_cursor);
+    cursor_blit(V_OR, cursor_picture + cut_left * CURSOR_H + cut_top);
 }
 
+/* Takes the cursor away: what it covered comes back. */
+void erase_cursor(void)
+{
+    cursor_blit(V_COPY, under_cursor);
+}
+
+/* The screen after the boot sector has put the map on it: the units, the
+   cursor, the line of messages and the side panel. */
 void draw_screen(void)
 {
     uint8_t i;
-    /* vblit takes at most 255 rows, so the screen goes in two halves. */
-    restore(0, 0, 128, 128);
-    restore(0, 128, 128, 128);
     for (i = 0; i < NUNIT; i++) {
         if (units[i].on_map)
             draw_unit(i);

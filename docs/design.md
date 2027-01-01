@@ -195,21 +195,25 @@ The game has sounds for marching, rifles, guns and the telegraph.
 * `drina.img` starts the game when the computer is switched on.
   It has our own boot sector and loader, and no system of others on it.
 * The boot ROM reads the boot sector to 8000h and jumps to it.
-  The boot sector moves itself to FC00h, maps RAM over the whole address
-  space, reads the game from the next sectors to 100h, stops the motor, and
-  starts the game.
+  The boot sector moves itself to FC00h and maps RAM over the whole address
+  space.
+  It reads the picture of the map from the next 32 sectors and copies it to
+  the video memory, then reads the game to 100h, stops the motor, and starts
+  the game.
   It reads one side of a track with each command, without interrupts.
   The game runs about 6 seconds after the computer is switched on.
 * The game has the computer to itself: it reads the keyboard from the serial
   port, and it uses no CP/M.
-* The map without units is drawn when the game is built, and the game copies
-  it to the screen.
-  Units and the cursor are drawn over it, and the map comes back from the
-  copy where they leave.
+* The map without units is drawn when the game is built, and the diskette
+  carries it as the video memory takes it.
+  So it costs the program no memory.
+  The game draws units and the cursor over it, and saves what they cover
+  first, to put it back when they leave.
 * Saved games are on the same diskette, in five places.
 * `drina.com` is the same game for a CP/M diskette, if the program stays small
   enough for it.
-  With the picture of the map it is now about 40 KB, which is too much.
+  It would have to draw the map itself, because a CP/M program cannot use
+  the picture on the diskette.
 
 ## How it is written
 

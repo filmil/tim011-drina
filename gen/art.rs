@@ -83,18 +83,6 @@ impl Screen {
         }
     }
 
-    /// A picture of characters ' ' (nothing) and '1' to '3' (levels),
-    /// with its top left corner at (x, y).
-    pub fn picture(&mut self, x: i32, y: i32, rows: &[&str]) {
-        for (j, row) in rows.iter().enumerate() {
-            for (i, c) in row.chars().enumerate() {
-                if let Some(l) = c.to_digit(10) {
-                    self.set(x + i as i32, y + j as i32, l as u8);
-                }
-            }
-        }
-    }
-
     /// A text, with its top left at `at` and `step` pixels from one letter
     /// to the next.
     pub fn text(&mut self, font: &Font, at: (i32, i32), step: (i32, i32), text: &str, level: u8) {
@@ -131,45 +119,187 @@ impl Screen {
     }
 }
 
-/// A number that depends only on a hex, for placing the marks of the
-/// terrain.
-fn scatter((c, r): Hex, k: u32) -> i32 {
+/// A number from 0 to n - 1 that depends only on a hex and k, for placing
+/// the spots of a plain.
+fn scatter((c, r): Hex, k: u32, n: u32) -> i32 {
     let mut v = (c as u32 * 31 + r as u32 * 17 + k * 7 + 3).wrapping_mul(2_654_435_761);
     v ^= v >> 13;
-    (v % 5) as i32 - 2
+    (v % n) as i32
 }
 
-const TREE: &[&str] = &[" 2 ", "222", "222", " 1 "];
-const HILL: &[&str] = &[" 222 ", "2   2"];
-const MOUNTAIN: &[&str] = &["  3  ", " 3 2 ", "3   2"];
-const GRASS: &[&str] = &["1"];
-const TOWN: &[&str] = &[" 3    ", "333 3 ", "333333"];
+impl Screen {
+    fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, level: u8) {
+        for j in 0..h {
+            for i in 0..w {
+                self.set(x + i, y + j, level);
+            }
+        }
+    }
 
-/// Where the marks of a hex go, relative to its center. They keep out of
-/// the box of a unit where they can.
-const SPOTS: [(i32, i32); 4] = [(-9, -6), (4, -7), (-11, 2), (6, 2)];
+    /// The edge of a rectangle, with vertical sides 2 pixels wide.
+    fn frame(&mut self, x: i32, y: i32, w: i32, h: i32, level: u8) {
+        for i in 0..w {
+            self.set(x + i, y, level);
+            self.set(x + i, y + h - 1, level);
+        }
+        for j in 0..h {
+            for k in 0..2 {
+                self.set(x + k, y + j, level);
+                self.set(x + w - 1 - k, y + j, level);
+            }
+        }
+    }
 
-fn terrain_marks(s: &mut Screen, m: &Map, h: Hex) {
-    let (cx, cy) = center(h);
-    let (pic, n): (&[&str], usize) = match m.terrain(h) {
-        // Land outside of the game is drawn as a plain, as it is seen.
-        Terrain::Plain | Terrain::Outside => (GRASS, 2),
-        Terrain::Forest => (TREE, 4),
-        Terrain::Hill => (HILL, 3),
-        Terrain::Mountain => (MOUNTAIN, 4),
-        Terrain::Town => return,
-    };
-    for (k, (dx, dy)) in SPOTS.iter().enumerate().take(n) {
-        s.picture(
-            cx + dx + scatter(h, k as u32),
-            cy + dy + scatter(h, k as u32 + 9) / 2,
-            pic,
-        );
+    fn segment(&mut self, a: (i32, i32), b: (i32, i32), level: u8) {
+        self.line(a, b, (1, 1), level, false);
     }
 }
 
-/// The map without units: terrain, roads, rivers, crossings, towns, names,
-/// and the frames of the side panel and the line of messages.
+fn plain(s: &mut Screen, h: Hex, (x, y): (i32, i32)) {
+    for k in 0..4 {
+        let (sx, sy) = (x - 9 + scatter(h, k, 18), y - 4 + scatter(h, k + 11, 10));
+        s.set(sx, sy, 1);
+        s.set(sx + 1, sy, 1);
+    }
+}
+
+fn wood(s: &mut Screen, (x, y): (i32, i32)) {
+    for (dx, dy) in [(-7, -2), (0, -4), (6, -1), (-2, 3), (5, 4)] {
+        for k in 0..2 {
+            let level = if k == 0 { 2 } else { 1 };
+            s.segment(
+                (x + dx - k, y + dy - 2 + k),
+                (x + dx + k + 1, y + dy - 2 + k),
+                level,
+            );
+        }
+        s.set(x + dx, y + dy + 1, 1);
+    }
+}
+
+fn hill(s: &mut Screen, (x, y): (i32, i32)) {
+    for (dx, dy) in [(-7, 0), (3, -3), (2, 4)] {
+        for k in -5..5 {
+            let lift = (2.2 * (k as f64 / 5.0 * 1.5).cos()).round() as i32;
+            s.set(x + dx + k, y + dy - lift, if k < 1 { 2 } else { 1 });
+        }
+        s.set(x + dx + 1, y + dy, 1);
+        s.set(x + dx + 3, y + dy + 1, 1);
+    }
+}
+
+fn mountain(s: &mut Screen, (x, y): (i32, i32)) {
+    for (dx, dy, h) in [(-5, 2, 6), (5, 4, 7)] {
+        for k in 0..h {
+            // The lit left slope, and the shaded right one.
+            s.segment(
+                (x + dx - k, y + dy - h + k),
+                (x + dx - k + 1, y + dy - h + k),
+                3,
+            );
+            for m in 0..k {
+                s.set(
+                    x + dx + m,
+                    y + dy - h + k,
+                    if (m + k) % 2 == 0 { 2 } else { 1 },
+                );
+            }
+        }
+    }
+}
+
+fn town(s: &mut Screen, (x, y): (i32, i32)) {
+    for (dx, dy, w, h) in [(-9, -1, 6, 5), (-2, -3, 5, 7), (4, 0, 6, 4)] {
+        s.rect(x + dx, y + dy, w, h, 0);
+        if h > 4 {
+            s.frame(x + dx, y + dy, w, h, 3);
+        } else {
+            s.rect(x + dx, y + dy, w, h, 3);
+        }
+        s.set(x + dx + 2, y + dy - 1, 3);
+    }
+}
+
+fn terrain_marks(s: &mut Screen, m: &Map, h: Hex) {
+    let c = center(h);
+    match m.terrain(h) {
+        // Land outside of the game is drawn as a plain, as it is seen.
+        Terrain::Plain | Terrain::Outside => plain(s, h, c),
+        Terrain::Forest => wood(s, c),
+        Terrain::Hill => hill(s, c),
+        Terrain::Mountain => mountain(s, c),
+        Terrain::Town => town(s, c),
+    }
+}
+
+/// The half width of a river, in pixels across.
+fn river_width(name: &str) -> f64 {
+    match name {
+        "drina" => 4.5,
+        "sava" => 5.5,
+        "jadar" => 1.3,
+        _ => 1.1,
+    }
+}
+
+/// The distance of a point from a segment, with rows counted one and a
+/// half times, as they look on the monitor.
+fn distance(p: (f64, f64), a: (i32, i32), b: (i32, i32)) -> f64 {
+    let scale = |(x, y): (i32, i32)| (x as f64, y as f64 * 1.5);
+    let (a, b, p) = (scale(a), scale(b), (p.0, p.1 * 1.5));
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let len = dx * dx + dy * dy;
+    let t = if len == 0.0 {
+        0.0
+    } else {
+        (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / len).clamp(0.0, 1.0)
+    };
+    let (qx, qy) = (a.0 + t * dx, a.1 + t * dy);
+    ((p.0 - qx).powi(2) + (p.1 - qy).powi(2)).sqrt()
+}
+
+/// A river as a band: a big one has a pattern inside and a dark edge, a
+/// small one is a plain line.
+fn river(s: &mut Screen, r: &crate::map::River) {
+    let w = river_width(&r.name);
+    let edge = if r.big { 1.6 } else { 0.0 };
+    for y in 0..MAP_BOTTOM {
+        for x in 0..MAP_RIGHT {
+            let d = r
+                .points
+                .windows(2)
+                .map(|seg| distance((x as f64, y as f64), seg[0], seg[1]))
+                .fold(f64::MAX, f64::min);
+            if d < w {
+                let level = if r.big && (x / 3 + y) % 3 == 0 { 1 } else { 2 };
+                s.set(x, y, level);
+            } else if d < w + edge {
+                s.set(x, y, 0);
+            }
+        }
+    }
+}
+
+/// A name with a dark edge one pixel wide, so that it stands out on any
+/// ground.
+fn name(s: &mut Screen, font: &Font, at: (i32, i32), step: (i32, i32), text: &str, level: u8) {
+    for (dx, dy) in [
+        (-1, -1),
+        (0, -1),
+        (1, -1),
+        (-1, 0),
+        (1, 0),
+        (-1, 1),
+        (0, 1),
+        (1, 1),
+    ] {
+        s.text(font, (at.0 + dx, at.1 + dy), step, text, 0);
+    }
+    s.text(font, at, step, text, level);
+}
+
+/// The map without units: terrain, rivers, crossings, roads, names, and
+/// the frames of the side panel and the line of messages.
 pub fn background(m: &Map, font: &Font) -> Screen {
     let mut s = Screen {
         clip: (0, 0, MAP_RIGHT, MAP_BOTTOM),
@@ -180,27 +310,17 @@ pub fn background(m: &Map, font: &Font) -> Screen {
             terrain_marks(&mut s, m, (c, r));
         }
     }
-    for road in &m.roads {
-        for w in road.windows(2) {
-            s.line(center(w[0]), center(w[1]), (1, 1), 2, true);
-        }
-    }
-    for r in &m.rivers {
-        let brush = if r.big { (5, 3) } else { (2, 1) };
-        for w in r.points.windows(2) {
-            s.line(w[0], w[1], brush, 2, false);
-        }
+    for r in m.rivers.iter().filter(|r| !r.big) {
+        river(&mut s, r);
     }
     for r in m.rivers.iter().filter(|r| r.big) {
-        for w in r.points.windows(2) {
-            s.line(w[0], w[1], (1, 1), 1, false);
-        }
+        river(&mut s, r);
     }
     // A bridge: a bright bar from bank to bank.
     for &(a, b) in &m.crossings {
         let (pa, pb) = (center(a), center(b));
         let mid = ((pa.0 + pb.0) / 2, (pa.1 + pb.1) / 2);
-        let (dx, dy) = ((pb.0 - pa.0) / 4, (pb.1 - pa.1) / 4);
+        let (dx, dy) = ((pb.0 - pa.0) / 3, (pb.1 - pa.1) / 3);
         s.line(
             (mid.0 - dx, mid.1 - dy),
             (mid.0 + dx, mid.1 + dy),
@@ -209,19 +329,27 @@ pub fn background(m: &Map, font: &Font) -> Screen {
             false,
         );
     }
+    for road in &m.roads {
+        for w in road.windows(2) {
+            s.line(center(w[0]), center(w[1]), (1, 1), 2, true);
+        }
+    }
+    // Towns again, over the roads that lead into them.
+    for h in m.hexes().filter(|&h| m.terrain(h) == Terrain::Town) {
+        town(&mut s, center(h));
+    }
     for l in &m.labels {
         let step = if l.down {
             (0, l.spacing)
         } else {
             (l.spacing, 0)
         };
-        s.text(font, (l.x, l.y), step, &l.text, 2);
+        name(&mut s, font, (l.x, l.y), step, &l.text, 2);
     }
     for p in m.places.iter().filter(|p| p.kind == PlaceKind::Town) {
         let (cx, cy) = center(p.hex);
-        s.picture(cx - 3, cy - 10, TOWN);
         let w = p.name.chars().count() as i32 * 8;
-        s.text(font, (cx - w / 2, cy + 7), (8, 0), &p.name, 3);
+        name(&mut s, font, (cx - w / 2, cy + 7), (8, 0), &p.name, 3);
     }
     s.clip = (0, 0, WIDTH as i32, HEIGHT as i32);
     s.line(

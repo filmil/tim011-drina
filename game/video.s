@@ -7,7 +7,8 @@
 ; _vblit works on a block of _vw columns and _vh rows at column _vx and row
 ; _vy. In mode 0 it copies bytes from _vsrc, and in mode 1 it ORs them onto
 ; the screen; a column of the source is _vstride bytes from the next. In
-; mode 2 it fills the block with _vfv.
+; mode 2 it fills the block with _vfv, and in mode 3 it reads the block
+; from the screen into _vsrc.
 
 	.module video
 	.hd64
@@ -49,6 +50,8 @@ col:	push	hl
 	jr	z,or_col
 	dec	a
 	jr	z,fill_col
+	dec	a
+	jr	z,save_col
 copy_col:
 	ld	a,(hl)
 	out	(c),a
@@ -65,6 +68,14 @@ or_col:
 	inc	c
 	dec	e
 	jr	nz,or_col
+	jr	next_col
+save_col:
+	in	a,(c)
+	ld	(hl),a
+	inc	hl
+	inc	c
+	dec	e
+	jr	nz,save_col
 	jr	next_col
 fill_col:
 	ld	a,(_vfv)

@@ -36,7 +36,7 @@ genrule(
     outs = [
         "data.c",
         "data.h",
-        "image.s",
+        "image.bin",
     ],
     cmd = "$(execpath :gen) $(execpath //data:map.txt) $(execpath //data:font.txt) $(OUTS)",
     tools = [":gen"],

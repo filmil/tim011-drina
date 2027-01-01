@@ -78,6 +78,8 @@ struct Game {
     m: Machine,
     syms: HashMap<String, u32>,
     program: Vec<u8>,
+    /// The picture of the map that the boot sector puts on the screen.
+    image: Vec<u8>,
     /// Seconds since power on.
     time: f64,
 }
@@ -90,6 +92,7 @@ impl Game {
             m,
             syms: symbols(),
             program: read("GAME"),
+            image: read("IMAGE"),
             time: 0.0,
         }
     }
@@ -151,7 +154,7 @@ impl Game {
                 );
             }
         }
-        self.rom("_screen_image", col * 256 + row)
+        self.image[col * 256 + row]
     }
 
     /// Keeps the screen as a grey picture among the outputs of the test, in
@@ -210,6 +213,8 @@ fn the_variables_leave_room_for_the_stack() {
         "the variables end at {:x}",
         syms["s__END"]
     );
+    // The picture of the map is not part of the program.
+    assert!(read("GAME").len() < 16 * 1024);
 }
 
 #[test]
