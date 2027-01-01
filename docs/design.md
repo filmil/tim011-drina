@@ -84,6 +84,25 @@ of divisions.
 Infantry has 8 movement points, cavalry 12 and artillery 6.
 A unit with rest 3 or less has half of them.
 
+## The cursor
+
+A frame in the shape of a hex marks the hex that the side panel describes.
+The keys of the keypad move it, and so do the letters around S, for a
+keyboard without a keypad.
+
+| Keypad | Letter | Direction |
+|--------|--------|-----------|
+| 7 | Q | up and left |
+| 9 | E | up and right |
+| 4 | A | left |
+| 6 | D | right |
+| 1 | Z | down and left |
+| 3 | C | down and right |
+| 8 | W | two rows up |
+| 2 | X | two rows down |
+
+The frame does not leave the hexes of the game.
+
 ## Orders
 
 Each unit takes one order in a turn.
@@ -175,9 +194,22 @@ The game has sounds for marching, rifles, guns and the telegraph.
 
 * `drina.img` starts the game when the computer is switched on.
   It has our own boot sector and loader, and no system of others on it.
+* The boot ROM reads the boot sector to 8000h and jumps to it.
+  The boot sector moves itself to FC00h, maps RAM over the whole address
+  space, reads the game from the next sectors to 100h, stops the motor, and
+  starts the game.
+  It reads one side of a track with each command, without interrupts.
+  The game runs about 6 seconds after the computer is switched on.
+* The game has the computer to itself: it reads the keyboard from the serial
+  port, and it uses no CP/M.
+* The map without units is drawn when the game is built, and the game copies
+  it to the screen.
+  Units and the cursor are drawn over it, and the map comes back from the
+  copy where they leave.
 * Saved games are on the same diskette, in five places.
 * `drina.com` is the same game for a CP/M diskette, if the program stays small
   enough for it.
+  With the picture of the map it is now about 40 KB, which is too much.
 
 ## How it is written
 

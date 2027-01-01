@@ -1,3 +1,6 @@
+[![Test](https://github.com/filmil/tim011-drina/actions/workflows/test.yml/badge.svg)](https://github.com/filmil/tim011-drina/actions/workflows/test.yml)
+[![Tag and Release](https://github.com/filmil/tim011-drina/actions/workflows/tag-and-release.yml/badge.svg)](https://github.com/filmil/tim011-drina/actions/workflows/tag-and-release.yml)
+
 # Марш на Дрину
 
 "Марш на Дрину" (March on the Drina) is a turn-based strategy game for the
@@ -7,7 +10,8 @@ It is loosely based on the Battle of Cer in August 1914, the first victory of
 the Allies in the First World War.
 
 The game is being written.
-There is nothing to play yet.
+Step 1 of [the plan](docs/design.md#steps) is done: the map, the units and a
+cursor that shows what is on a hex.
 
 ![The title](docs/mockups/1-title.png)
 ![The map](docs/mockups/2-map.png)
@@ -26,6 +30,42 @@ rested and supplied.
 
 [docs/design.md](docs/design.md) has the rules and the plan, and
 [docs/history.md](docs/history.md) says what happened.
+
+## Playing
+
+The releases have `drina.img`, a diskette that starts the game when the
+TIM-011 is switched on.
+The keys of the keypad move the cursor; [docs/design.md](docs/design.md#the-cursor)
+lists them.
+
+## Building
+
+```
+bazel build //...
+bazel test //...
+```
+
+The build is hermetic.
+Bazel fetches every tool: SDCC for the game, Rust for the tools and tests, and
+a C toolchain that builds the rules of the game for the tests.
+The host needs only Bazel.
+
+* `bazel build //disk:drina_img` makes `drina.img`.
+* `bazel build //gen:preview` draws the first screen, for looking at it.
+* The tests switch on a simulated TIM-011 from
+  [tim011-rom](https://github.com/filmil/tim011-rom), with its new boot and
+  keyboard ROMs, and play the game from the diskette.
+  They keep pictures of the screen among their outputs.
+
+| Directory | Contents |
+|-----------|----------|
+| `data` | The map, the units and the font, as text. |
+| `gen` | Turns the data into C, and draws the map. It also checks the map. |
+| `game` | The game: rules and screens in C, drawing and keyboard in assembly. |
+| `boot` | The boot sector, which loads the game. |
+| `disk` | The diskette, and the tests that play it. |
+| `tools` | Small build tools. |
+| `build` | The Bazel rule that builds a program with SDCC. |
 
 ## License
 

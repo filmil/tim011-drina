@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+
+load("//build:z80.bzl", "z80_bin")
+
+package(default_visibility = ["//visibility:public"])
+
+# The boot sector. It runs at FC00h after it has moved itself there.
+z80_bin(
+    name = "boot",
+    asm_srcs = ["boot.s"],
+    base = "FC00",
+    code = "0xFC00",
+    top = "10000",
+)

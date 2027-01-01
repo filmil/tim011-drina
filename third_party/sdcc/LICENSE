@@ -1,0 +1,12 @@
+SDCC, the Small Device C Compiler
+=================================
+
+The build downloads the SDCC 4.3.0 binary release for Linux from
+https://sourceforge.net/projects/sdcc/ and uses its compiler, assembler and
+linker.
+SDCC is free software under the GNU General Public License, version 2 or
+later.
+Its runtime library is under the GPL with the runtime exception, which lets
+programs link it without coming under the GPL.
+The game links the z180 runtime library.
+See share/sdcc/doc in the release for the full terms.

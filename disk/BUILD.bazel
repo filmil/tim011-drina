@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+
+load("@rules_rust//rust:defs.bzl", "rust_test")
+
+package(default_visibility = ["//visibility:public"])
+
+# DRINA.IMG: the diskette that starts the game when the TIM-011 is switched
+# on: our own boot sector, and the game right after it.
+genrule(
+    name = "drina_img",
+    srcs = [
+        "//boot:boot.bin",
+        "//game:drina.bin",
+    ],
+    outs = ["drina.img"],
+    cmd = "$(execpath //tools:mkdisk) $(execpath //boot:boot.bin) $(execpath //game:drina.bin) $@",
+    tools = ["//tools:mkdisk"],
+)
+
+# Switches the simulated TIM-011 on with the diskette and plays.
+rust_test(
+    name = "play_test",
+    size = "medium",
+    srcs = ["play_test.rs"],
+    data = [
+        ":drina_img",
+        "//game:drina.bin",
+        "//game:drina.map",
+        "@tim011_rom//roms:boot.bin",
+        "@tim011_rom//roms:keyboard.bin",
+    ],
+    env = {
+        "BOOT_ROM": "$(rootpath @tim011_rom//roms:boot.bin)",
+        "KEYBOARD_ROM": "$(rootpath @tim011_rom//roms:keyboard.bin)",
+        "DISK": "$(rootpath :drina_img)",
+        "GAME": "$(rootpath //game:drina.bin)",
+        "MAP": "$(rootpath //game:drina.map)",
+    },
+    deps = ["@tim011_rom//sim"],
+)

@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: Apache-2.0
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_test")
+
+package(default_visibility = ["//visibility:public"])
+
+rust_binary(
+    name = "gen",
+    srcs = [
+        "art.rs",
+        "font.rs",
+        "main.rs",
+        "map.rs",
+    ],
+    compile_data = [
+        "//data:font.txt",
+        "//data:map.txt",
+    ],
+)
+
+# Checks the map: roads, rivers, crossings, places and units.
+rust_test(
+    name = "gen_test",
+    size = "small",
+    crate = ":gen",
+)
+
+# The data of the game, for the game and for the tests of its rules.
+genrule(
+    name = "data",
+    srcs = [
+        "//data:map.txt",
+        "//data:font.txt",
+    ],
+    outs = [
+        "data.c",
+        "data.h",
+        "image.s",
+    ],
+    cmd = "$(execpath :gen) $(execpath //data:map.txt) $(execpath //data:font.txt) $(OUTS)",
+    tools = [":gen"],
+)
+
+# The first screen as a picture: bazel build //gen:preview
+genrule(
+    name = "preview",
+    srcs = [
+        "//data:map.txt",
+        "//data:font.txt",
+    ],
+    outs = ["preview.pgm"],
+    cmd = "$(execpath :gen) --preview $(execpath //data:map.txt) $(execpath //data:font.txt) $@",
+    tools = [":gen"],
+)
+
+# The data, built for the host, for the tests of the rules.
+cc_library(
+    name = "data_c",
+    srcs = ["data.c"],
+    hdrs = ["data.h"],
+    includes = ["."],
+    linkstatic = True,
+)
