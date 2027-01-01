@@ -106,12 +106,14 @@ uint8_t place_at(uint8_t col, uint8_t row)
 
 uint8_t key_direction(uint8_t key)
 {
-    /* The arrow keys send C1h to C4h. */
+    /* The arrow keys send C1h to C4h. Up and down go one row in the same
+       column, which is another side of the hex in odd rows than in even
+       ones. So the arrows alone reach every hex. */
     switch (key) {
     case 0xc1:
-        return D_N;
+        return (cursor_row & 1) ? D_NW : D_NE;
     case 0xc2:
-        return D_S;
+        return (cursor_row & 1) ? D_SW : D_SE;
     case 0xc3:
         return D_E;
     case 0xc4:

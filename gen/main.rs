@@ -53,7 +53,10 @@ const TEXTS: &[(&str, &str)] = &[
     ("T_HELP_KEYPAD", "7 8 9\n4   6\n1 2 3"),
     ("T_HELP_LETTERS", "Q W E\nA   D\nZ X C"),
     ("T_HELP_OR", "ИЛИ"),
-    ("T_HELP_ROWS", "8 2 W X: ДВА\nРЕДА ГОРЕ/ДОЛЕ\nСТРЕЛИЦЕ ИСТО"),
+    (
+        "T_HELP_ROWS",
+        "8 2 W X: ДВА\nРЕДА ГОРЕ/ДОЛЕ\nСТРЕЛИЦЕ: ЈЕДАН",
+    ),
     ("T_HELP_KEY", "? ИЛИ H:\nОВА ПОМОЋ\nИЛИ ЈЕДИНИЦА"),
 ];
 
