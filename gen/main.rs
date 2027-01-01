@@ -44,7 +44,17 @@ const TEXTS: &[(&str, &str)] = &[
     ("T_REST", "ОДМОР"),
     ("T_AMMUNITION", "МУНИЦИЈА"),
     ("T_POINTS", "ПОЕНА"),
-    ("T_HELP", "ТАСТЕРИ 7 8 9 4 6 1 2 3 ПОМЕРАЈУ ОКВИР"),
+    (
+        "T_HELP",
+        "ОКВИР: СТРЕЛИЦЕ, 7 8 9 4 6 1 2 3, Q W E A D Z X C  ? ПОМОЋ",
+    ),
+    ("T_HELP_TITLE", "ПОМОЋ"),
+    ("T_HELP_MOVE", "ОКВИР ПО КАРТИ:"),
+    ("T_HELP_KEYPAD", "7 8 9\n4   6\n1 2 3"),
+    ("T_HELP_LETTERS", "Q W E\nA   D\nZ X C"),
+    ("T_HELP_OR", "ИЛИ"),
+    ("T_HELP_ROWS", "8 2 W X: ДВА\nРЕДА ГОРЕ/ДОЛЕ\nСТРЕЛИЦЕ ИСТО"),
+    ("T_HELP_KEY", "? ИЛИ H:\nОВА ПОМОЋ\nИЛИ ЈЕДИНИЦА"),
 ];
 
 /// Characters in a line of the side panel.
@@ -352,7 +362,9 @@ mod tests {
         assert!(c.contains("const unit_info_t unit_info"));
         for (name, t) in TEXTS {
             if *name != "T_HELP" {
-                assert!(t.chars().count() <= PANEL_CHARS, "{name}");
+                for line in t.split('\n') {
+                    assert!(line.chars().count() <= PANEL_CHARS, "{name}");
+                }
             }
         }
         assert!(

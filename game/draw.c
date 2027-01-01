@@ -105,7 +105,7 @@ static void draw_unit(uint8_t i)
     vy = hex_y(u->row) - UNIT_H / 2;
     vw = UNIT_W / 4;
     vh = UNIT_H;
-    vsrc = unit_pictures[u->side * 3 + u->kind];
+    vsrc = (uint8_t *)unit_pictures[u->side * 3 + u->kind];
     vstride = UNIT_H;
     vmode = V_COPY;
     vblit();
@@ -145,7 +145,7 @@ static void cursor_block(uint8_t col, uint8_t row)
 /* What the cursor covers, saved before it is drawn. */
 static uint8_t under_cursor[CURSOR_W / 4 * CURSOR_H];
 
-static void cursor_blit(uint8_t mode, const uint8_t *src)
+static void cursor_blit(uint8_t mode, uint8_t *src)
 {
     vx = cur_col;
     vy = cur_row;
@@ -157,17 +157,26 @@ static void cursor_blit(uint8_t mode, const uint8_t *src)
     vblit();
 }
 
+/* Whether the cursor is on the screen, with what it covers saved. */
+static uint8_t cursor_shown;
+
 void draw_cursor(void)
 {
+    if (cursor_shown)
+        return;
     cursor_block(cursor_col, cursor_row);
     cursor_blit(V_SAVE, under_cursor);
-    cursor_blit(V_OR, cursor_picture + cut_left * CURSOR_H + cut_top);
+    cursor_blit(V_OR, (uint8_t *)cursor_picture + cut_left * CURSOR_H + cut_top);
+    cursor_shown = 1;
 }
 
 /* Takes the cursor away: what it covered comes back. */
 void erase_cursor(void)
 {
+    if (!cursor_shown)
+        return;
     cursor_blit(V_COPY, under_cursor);
+    cursor_shown = 0;
 }
 
 /* The screen after the boot sector has put the map on it: the units, the
@@ -184,6 +193,18 @@ void draw_screen(void)
     draw_panel();
 }
 
+/* The keys, in the side panel below the date. */
+static void draw_help(void)
+{
+    text(PANEL_COL, 30, texts[T_HELP_TITLE], BRIGHT);
+    text(PANEL_COL, 40, texts[T_HELP_MOVE], MID);
+    text(PANEL_COL + 2, 60, texts[T_HELP_KEYPAD], BRIGHT);
+    text(PANEL_COL + 14, 69, texts[T_HELP_OR], MID);
+    text(PANEL_COL + 22, 60, texts[T_HELP_LETTERS], BRIGHT);
+    text(PANEL_COL, 96, texts[T_HELP_ROWS], MID);
+    text(PANEL_COL, 130, texts[T_HELP_KEY], MID);
+}
+
 /* The side panel: the date, the hex under the cursor and its unit. */
 void draw_panel(void)
 {
@@ -198,6 +219,10 @@ void draw_panel(void)
     text(c + 4, 4, texts[T_MONTH], BRIGHT);
     text(PANEL_COL, 14, texts[T_MORNING + turn % 3], BRIGHT);
 
+    if (help) {
+        draw_help();
+        return;
+    }
     text(PANEL_COL, 30, texts[T_PLAIN + terrain[cursor_row][cursor_col]], MID);
     p = place_at(cursor_col, cursor_row);
     if (p != NONE) {

@@ -106,6 +106,17 @@ uint8_t place_at(uint8_t col, uint8_t row)
 
 uint8_t key_direction(uint8_t key)
 {
+    /* The arrow keys send C1h to C4h. */
+    switch (key) {
+    case 0xc1:
+        return D_N;
+    case 0xc2:
+        return D_S;
+    case 0xc3:
+        return D_E;
+    case 0xc4:
+        return D_W;
+    }
     /* The keypad sends F0h to F9h; the digits and letters work too, in
        either case. */
     if (key >= 0xf0 && key <= 0xf9)
@@ -139,6 +150,11 @@ uint8_t key_direction(uint8_t key)
         return D_S;
     }
     return NONE;
+}
+
+uint8_t key_is_help(uint8_t key)
+{
+    return key == '?' || key == '/' || key == 'h' || key == 'H';
 }
 
 uint8_t cursor_move(uint8_t dir)

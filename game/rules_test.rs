@@ -25,6 +25,7 @@ extern "C" {
     fn unit_at(col: u8, row: u8) -> u8;
     fn place_at(col: u8, row: u8) -> u8;
     fn key_direction(key: u8) -> u8;
+    fn key_is_help(key: u8) -> u8;
     fn cursor_move(dir: u8) -> u8;
 }
 
@@ -127,6 +128,10 @@ fn keys_move_the_cursor() {
         (b'q', D_NW),
         (b'w', D_N),
         (b'x', D_S),
+        (0xc1, D_N),
+        (0xc2, D_S),
+        (0xc3, D_E),
+        (0xc4, D_W),
         (b'5', NONE),
         (b'm', NONE),
     ];
@@ -134,6 +139,11 @@ fn keys_move_the_cursor() {
     unsafe {
         for (k, d) in keys {
             assert_eq!(key_direction(k), d, "key {k:02x}");
+            assert_eq!(key_is_help(k), 0, "key {k:02x}");
+        }
+        for k in [b'?', b'/', b'h', b'H'] {
+            assert_eq!(key_is_help(k), 1, "key {k:02x}");
+            assert_eq!(key_direction(k), NONE, "key {k:02x}");
         }
         rules_init();
         assert_eq!(cursor_move(D_E), 0, "15,9 is not in the game");

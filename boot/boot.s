@@ -16,7 +16,9 @@
 ; The diskette has 80 cylinders, 2 heads and sectors 17 to 21 of 1024
 ; bytes. The picture begins in sector 18 of head 0, cylinder 0, and the game
 ; follows it; each fills whole sectors one after the other. mkdisk writes
-; the counts of their sectors into the bytes at `count`.
+; the count of the game's sectors at `count` (bytes 2 and 3) and that of
+; the picture's at `pictures` (bytes 4 and 5). The picture is always 32
+; sectors: the whole video memory.
 
 	.module boot
 	.hd64
