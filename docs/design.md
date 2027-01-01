@@ -66,7 +66,8 @@ march.
 The game has ten days with three turns each: morning, afternoon and night.
 In a turn the Serbian side gives orders to all its units, and then the
 Austro-Hungarian one.
-Reinforcements come at the start of a turn.
+Reinforcements come when their side begins its part of the turn, and take
+the place on their hex, as a march does.
 When another unit is on their hex, they come to a hex next to it, and when
 there is no room, they wait for the next turn.
 At night units see and shoot only the next hex, guns do not fire over a
@@ -202,6 +203,7 @@ Towns and named heights, such as Trojan, Kosanin Grad and Velika Glava, have
 points.
 The Serbian player wins when no enemy is left east of the Drina, or has the
 most points after the last day.
+Until battles come in step 3, only the points after the last day count.
 The side panel shows the points of the side that gives orders.
 The telegram at the end of each day names the changes, the losses and the
 points.

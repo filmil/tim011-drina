@@ -9,6 +9,8 @@ uint8_t place_side[NPLACE];
 uint8_t cursor_col, cursor_row;
 uint8_t march_cost[NROW][NCOL];
 uint8_t path_col[MAX_POINTS], path_row[MAX_POINTS];
+/* The unit of the last march_find, or NONE when it is out of date. */
+static uint8_t march_unit;
 
 /* The cursor goes to the first unit that can take an order. */
 static void cursor_first(void)
@@ -27,14 +29,22 @@ static uint8_t open_edges(uint8_t col, uint8_t row)
     return ~big_rivers[row][col] | crossings[row][col];
 }
 
-/* The units whose turn has come enter the map. When another unit is on the
+/* A place on a hex goes to a side. */
+static void take_place(uint8_t col, uint8_t row, uint8_t s)
+{
+    uint8_t p = place_at(col, row);
+    if (p != NONE)
+        place_side[p] = s;
+}
+
+/* The units of a side whose turn has come enter the map. When another unit is on the
    hex, they enter on a neighbor of it, and when there is no room, they wait
    for the next turn. */
-static void arrive(void)
+static void arrive(uint8_t s)
 {
     uint8_t i, d, c, r, edges;
     for (i = 0; i < NUNIT; i++) {
-        if (units[i].arrived || unit_info[i].when > turn)
+        if (units[i].side != s || units[i].arrived || unit_info[i].when > turn)
             continue;
         c = unit_info[i].col;
         r = unit_info[i].row;
@@ -53,6 +63,7 @@ static void arrive(void)
         units[i].row = r;
         units[i].on_map = 1;
         units[i].arrived = 1;
+        take_place(c, r, s);
     }
 }
 
@@ -64,6 +75,7 @@ void rules_init(void)
     turn = 0;
     side = SIDE_SERBIA;
     over = 0;
+    march_unit = NONE;
     for (i = 0; i < NPLACE; i++)
         place_side[i] = places[i].side;
     for (i = 0; i < NUNIT; i++) {
@@ -83,7 +95,8 @@ void rules_init(void)
         n->ordered = 0;
         n->arrived = 0;
     }
-    arrive();
+    arrive(SIDE_SERBIA);
+    arrive(SIDE_AUSTRIA);
     cursor_first();
 }
 
@@ -341,6 +354,7 @@ static void march_from(uint8_t col, uint8_t row, uint8_t cost, uint8_t points)
 void march_find(uint8_t i)
 {
     uint8_t c, r, cost, points = unit_points(i);
+    march_unit = i;
     mark_units(units[i].side);
     for (r = 0; r < NROW; r++) {
         for (c = 0; c < NCOL; c++)
@@ -361,14 +375,14 @@ void march_find(uint8_t i)
 
 uint8_t march_can(uint8_t col, uint8_t row)
 {
-    return hex_in_game(col, row) && march_cost[row][col] != NONE && !(on_hex[row][col] & ON_OWN);
+    return march_unit != NONE && hex_in_game(col, row) && march_cost[row][col] != NONE && !(on_hex[row][col] & ON_OWN);
 }
 
 uint8_t march_go(uint8_t i, uint8_t col, uint8_t row)
 {
-    uint8_t n, k, p, c, r;
+    uint8_t n, k, c, r;
     unit_t *u = &units[i];
-    if (!unit_ready(i) || !march_can(col, row))
+    if (march_unit != i || !unit_ready(i) || !march_can(col, row))
         return 0;
     /* A long march tires more. */
     k = march_cost[row][col] > 4 ? 2 : 1;
@@ -383,15 +397,14 @@ uint8_t march_go(uint8_t i, uint8_t col, uint8_t row)
     for (k = n; k; k--) {
         path_col[k - 1] = c;
         path_row[k - 1] = r;
-        p = place_at(c, r);
-        if (p != NONE)
-            place_side[p] = u->side;
+        take_place(c, r, u->side);
         hex_step(&c, &r, (march_dir[r][c] + 3) % 6);
     }
     u->col = col;
     u->row = row;
     u->dug = 0;
     u->ordered = 1;
+    march_unit = NONE;
     return n;
 }
 
@@ -422,6 +435,7 @@ void turn_end(void)
         return;
     for (i = 0; i < NUNIT; i++)
         units[i].ordered = 0;
+    march_unit = NONE;
     if (side == SIDE_SERBIA) {
         side = SIDE_AUSTRIA;
     } else if (turn == NTURN - 1) {
@@ -430,7 +444,7 @@ void turn_end(void)
     } else {
         side = SIDE_SERBIA;
         turn++;
-        arrive();
     }
+    arrive(side);
     cursor_first();
 }

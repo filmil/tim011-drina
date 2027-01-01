@@ -386,6 +386,7 @@ fn a_march_moves_the_unit_along_a_way_and_is_its_order() {
         assert_eq!(unit_ready(0), 0);
         march_find(0);
         assert_eq!(march_go(0, 14, 9), 0, "only one order in a turn");
+        assert_eq!(march_go(1, 14, 10), 0, "the search was for another unit");
     }
 }
 
@@ -467,6 +468,7 @@ fn the_sides_take_turns_for_ten_days() {
     // SAFETY: calls into the rules under LOCK.
     unsafe {
         rules_init();
+        assert_eq!(march_can(13, 9), 0, "no march was looked for yet");
         let on_map = || all_units().iter().filter(|u| u.on_map != 0).count();
         assert_eq!(on_map(), 18);
         for t in 0..30 {
@@ -516,5 +518,228 @@ fn keys_give_orders_and_do_not_move_the_cursor() {
             assert_eq!(key_order(k), o, "key {k:02x}");
             assert!(o == 0 || key_direction(k) == NONE && key_is_help(k) == 0);
         }
+    }
+}
+
+/// Leaves only the cavalry division and one enemy on the map.
+fn two_units(cavalry: (u8, u8), enemy: Option<(u8, u8)>) {
+    for i in 0..NUNIT {
+        set_unit(i, |u| u.on_map = 0);
+    }
+    set_unit(KONJ, |u| {
+        (u.on_map, u.col, u.row, u.rest) = (1, cavalry.0, cavalry.1, 9)
+    });
+    if let Some(e) = enemy {
+        set_unit(INF44, |u| (u.on_map, u.col, u.row) = (1, e.0, e.1));
+    }
+}
+
+/// The costs of the marches of the cavalry division.
+fn cavalry_costs() -> Grid {
+    // SAFETY: called under LOCK.
+    unsafe {
+        march_find(KONJ as u8);
+        *addr_of!(march_cost)
+    }
+}
+
+fn hexes() -> Vec<(u8, u8)> {
+    (0..NROW as u8)
+        .flat_map(|r| (0..NCOL as u8).map(move |c| (c, r)))
+        // SAFETY: reads a table that does not change.
+        .filter(|&(c, r)| unsafe { hex_in_game(c, r) } != 0)
+        .collect()
+}
+
+fn on(g: &Grid, h: (u8, u8)) -> u8 {
+    g[h.1 as usize][h.0 as usize]
+}
+
+#[test]
+fn a_step_costs_what_the_table_says() {
+    let _l = LOCK.lock().unwrap();
+    // SAFETY: reads tables that do not change, and calls under LOCK.
+    let (tr, ro, sm, bi, cr) = unsafe { (terrain, roads, small_rivers, big_rivers, crossings) };
+    unsafe { rules_init() };
+    // The dearest step of each kind. A way around can make some cheaper.
+    let mut most: HashMap<String, u8> = HashMap::new();
+    for h in hexes() {
+        two_units(h, None);
+        let costs = cavalry_costs();
+        for d in 0..6 {
+            let Some(n) = step(h.0, h.1, d).filter(|&n| on(&tr, n) != 5) else {
+                continue;
+            };
+            let has = |g: &Grid| on(g, h) >> d & 1 == 1;
+            let kind = if has(&bi) {
+                if has(&cr) { "crossing" } else { "big river" }.to_string()
+            } else if has(&ro) {
+                if has(&sm) { "bridge" } else { "road" }.to_string()
+            } else {
+                let t = ["plain", "forest", "hill", "mountain", "town"][on(&tr, n) as usize];
+                format!("{t}{}", if has(&sm) { " over a river" } else { "" })
+            };
+            let c = most.entry(kind).or_default();
+            *c = on(&costs, n).max(*c);
+        }
+    }
+    println!("{most:?}");
+    for (kind, cost) in [
+        ("road", 1),
+        ("plain", 2),
+        ("forest", 3),
+        ("hill", 3),
+        ("mountain", 4),
+        ("plain over a river", 4),
+        ("crossing", 12),
+        ("big river", NONE),
+    ] {
+        assert_eq!(most.get(kind), Some(&cost), "{kind}");
+    }
+    assert!(most.get("bridge").is_none_or(|&c| c == 1));
+}
+
+#[test]
+fn an_enemy_holds_the_hexes_around_it_but_not_over_a_big_river() {
+    let _l = LOCK.lock().unwrap();
+    // SAFETY: calls into the rules under LOCK.
+    unsafe { rules_init() };
+    let bi = unsafe { big_rivers };
+    let cr = unsafe { crossings };
+    // The enemy in the way makes hexes behind it farther, or too far.
+    two_units((11, 10), None);
+    let free = cavalry_costs();
+    two_units((11, 10), Some((9, 10)));
+    let held = cavalry_costs();
+    let behind = hexes()
+        .into_iter()
+        .filter(|&h| h != (9, 10) && on(&held, h) > on(&free, h))
+        .count();
+    assert!(behind >= 3, "the enemy held up only {behind} hexes");
+    // An enemy on the other bank, away from a crossing, changes nothing.
+    let mut tried = 0;
+    for e in hexes() {
+        if on(&free, e) != NONE || on(&cr, e) != 0 || on(&bi, e) == 0 {
+            continue;
+        }
+        for d in 0..6 {
+            let Some(h) = step(e.0, e.1, d) else { continue };
+            if on(&bi, e) >> d & 1 == 0 || unsafe { hex_in_game(h.0, h.1) } == 0 {
+                continue;
+            }
+            // The cavalry on the bank, with no other way to the enemy.
+            two_units(h, None);
+            let a = cavalry_costs();
+            if on(&a, e) != NONE
+                || (0..6).any(|k| {
+                    on(&bi, e) >> k & 1 == 0 && step(e.0, e.1, k).is_some_and(|n| on(&a, n) != NONE)
+                })
+            {
+                continue;
+            }
+            two_units(h, Some(e));
+            assert_eq!(cavalry_costs(), a, "{h:?} with an enemy on {e:?}");
+            tried += 1;
+        }
+    }
+    assert!(tried > 3, "only {tried} places on the banks");
+}
+
+#[test]
+fn a_march_takes_the_places_on_its_way_and_a_short_one_costs_one_rest() {
+    let _l = LOCK.lock().unwrap();
+    // SAFETY: calls into the rules under LOCK.
+    unsafe {
+        rules_init();
+        // Somewhere a march goes through Rašuljača, at 5,9, to another hex.
+        let through = hexes().into_iter().any(|h| {
+            rules_init();
+            two_units(h, None);
+            march_find(KONJ as u8);
+            let ends: Vec<_> = hexes()
+                .into_iter()
+                .filter(|&(c, r)| march_can(c, r) != 0)
+                .collect();
+            ends.into_iter().any(|to| {
+                rules_init();
+                two_units(h, None);
+                march_find(KONJ as u8);
+                let before = side_points(SERBIA);
+                let n = march_go(KONJ as u8, to.0, to.1) as usize;
+                let way: Vec<(u8, u8)> = (0..n)
+                    .map(|k| ((*addr_of!(path_col))[k], (*addr_of!(path_row))[k]))
+                    .collect();
+                let passed = way[..n - 1].contains(&(5, 9));
+                if passed {
+                    assert!(side_points(SERBIA) >= before + 10);
+                }
+                passed
+            })
+        });
+        assert!(through, "no march goes through Rašuljača");
+        for (rest, after) in [(9, 8), (1, 0), (0, 0)] {
+            rules_init();
+            two_units((10, 10), None);
+            set_unit(KONJ, |u| u.rest = rest);
+            march_find(KONJ as u8);
+            assert!(march_go(KONJ as u8, 9, 10) > 0);
+            assert_eq!(all_units()[KONJ].rest, after);
+        }
+    }
+}
+
+#[test]
+fn reinforcements_wait_for_room_and_take_their_place() {
+    let _l = LOCK.lock().unwrap();
+    // SAFETY: calls into the rules under LOCK.
+    unsafe {
+        rules_init();
+        let waiting = || (22..26).filter(|&i| all_units()[i].on_map == 0).count();
+        // The next turn is the morning of day 3, when two divisions come to
+        // 11,3. Their hex and its bank are full.
+        turn = 5;
+        let bank: Vec<(u8, u8)> = (0..6)
+            .filter(|d| on(&big_rivers, (11, 3)) >> d & 1 == 0)
+            .filter_map(|d| step(11, 3, d))
+            .filter(|&(c, r)| hex_in_game(c, r) != 0)
+            .chain([(11, 3)])
+            .collect();
+        assert!(bank.len() <= 12);
+        for (i, h) in bank.iter().enumerate() {
+            set_unit(i, |u| {
+                (u.on_map, u.arrived, u.col, u.row) = (1, 1, h.0, h.1)
+            });
+        }
+        turn_end();
+        turn_end();
+        assert_eq!((turn, side), (6, SERBIA));
+        assert_eq!(
+            waiting(),
+            4,
+            "they do not come in the turn of the other side"
+        );
+        turn_end();
+        assert_eq!(waiting(), 4, "there is no room");
+        for i in 0..bank.len() {
+            set_unit(i, |u| u.on_map = 0);
+        }
+        turn_end();
+        turn_end();
+        assert_eq!((turn, side), (7, AUSTRIA));
+        assert!(waiting() <= 2, "they came a turn later");
+        for u in &all_units()[22..26] {
+            assert!(u.on_map == 0 || bank.contains(&(u.col, u.row)));
+        }
+        // A unit that comes to Šabac takes it back.
+        rules_init();
+        let before = side_points(AUSTRIA);
+        set_unit(KONJ, |u| (u.col, u.row) = (11, 4));
+        set_unit(INF44, |u| (u.on_map, u.arrived) = (0, 0));
+        march_find(KONJ as u8);
+        assert!(march_go(KONJ as u8, 12, 4) > 0);
+        assert_eq!(side_points(AUSTRIA), before - 20);
+        set_unit(KONJ, |u| u.on_map = 0);
+        turn_end();
+        assert_eq!(side_points(AUSTRIA), before, "Šabac is Austrian again");
     }
 }

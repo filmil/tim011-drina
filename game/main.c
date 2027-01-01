@@ -33,6 +33,7 @@ static void next_unit(void)
         return;
     }
     cursor_to(units[i].col, units[i].row);
+    draw_message(T_HELP);
 }
 
 static void pause(void)
@@ -128,6 +129,7 @@ static void order(uint8_t o)
     erase_cursor();
     shade_unit(i);
     draw_cursor();
+    draw_message(T_HELP);
 }
 
 /* A key when a march is being chosen. */
@@ -143,6 +145,7 @@ static void march_key(void)
     } else {
         return;
     }
+    help = 0;
     draw_panel();
 }
 
@@ -183,7 +186,6 @@ static void one_key(void)
     if (o == ORD_NONE || over)
         return;
     help = 0;
-    draw_message(T_HELP);
     order(o);
     draw_panel();
 }

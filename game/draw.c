@@ -162,13 +162,17 @@ void shade_unit(uint8_t i)
 static const uint8_t mark[MARK_H] = {0, 0xff, 0xff, 0xff, 0};
 static uint8_t under_mark[NROW][NCOL][MARK_H];
 static uint8_t marks_shown;
+/* The hexes that have a mark. */
+static uint8_t marked[NROW][NCOL];
 
 static void marks_blit(uint8_t shown)
 {
     uint8_t c, r;
     for (r = 0; r < NROW; r++) {
         for (c = 0; c < NCOL; c++) {
-            if (!march_can(c, r))
+            if (shown)
+                marked[r][c] = march_can(c, r);
+            if (!marked[r][c])
                 continue;
             vx = hex_x(c, r) / 4;
             vy = hex_y(r) - MARK_H / 2;
@@ -330,6 +334,15 @@ static void draw_way(void)
     number(c + 2, 200, unit_points(marching), BRIGHT);
 }
 
+/* A side and the points of its places. */
+static void draw_points(uint8_t row, uint8_t s)
+{
+    uint8_t c;
+    text(PANEL_COL, row, texts[s == SIDE_SERBIA ? T_SERBIA : T_AUSTRIA], BRIGHT);
+    c = number(PANEL_COL, row + 10, side_points(s), MID);
+    text(c + 2, row + 10, texts[T_POINTS], MID);
+}
+
 /* The side panel: the date, the hex under the cursor and its unit. */
 void draw_panel(void)
 {
@@ -344,11 +357,15 @@ void draw_panel(void)
     text(c + 4, 4, texts[T_MONTH], BRIGHT);
     text(PANEL_COL, 14, texts[T_MORNING + turn % 3], BRIGHT);
 
-    /* The side that gives orders, and the points of its places. */
-    text(PANEL_COL, 215, texts[T_MOVES], MID);
-    text(PANEL_COL, 225, texts[side == SIDE_SERBIA ? T_SERBIA : T_AUSTRIA], BRIGHT);
-    c = number(PANEL_COL, 235, side_points(side), MID);
-    text(c + 2, 235, texts[T_POINTS], MID);
+    /* The side that gives orders and the points of its places, or both
+       sides when the battle is over. */
+    if (over) {
+        draw_points(206, SIDE_SERBIA);
+        draw_points(226, SIDE_AUSTRIA);
+    } else {
+        text(PANEL_COL, 215, texts[T_MOVES], MID);
+        draw_points(225, side);
+    }
 
     if (help) {
         draw_help();
