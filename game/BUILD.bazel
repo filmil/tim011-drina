@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: Apache-2.0
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//build:z80.bzl", "z80_bin")
+
+package(default_visibility = ["//visibility:public"])
+
+# The game, as a memory image from 100h.
+z80_bin(
+    name = "drina",
+    hdrs = [
+        "game.h",
+        "rules.h",
+        "//gen:data.h",
+    ],
+    asm_srcs = [
+        # crt0 comes first: it fixes the order of the areas.
+        "crt0.s",
+        "sys.s",
+        "video.s",
+        "//gen:image.s",
+    ],
+    base = "0100",
+    c_srcs = [
+        "draw.c",
+        "main.c",
+        "rules.c",
+        "//gen:data.c",
+    ],
+    code = "0x103",
+    # The boot sector keeps itself at FC00h while it loads the game.
+    top = "FC00",
+)
+
+# The rules and the data, built for the host, so that the tests can run
+# them alone.
+cc_library(
+    name = "rules",
+    srcs = ["rules.c"],
+    hdrs = ["rules.h"],
+    linkstatic = True,
+    deps = ["//gen:data_c"],
+)
+
+# rules_rust names the C libraries a second time at the end of the link
+# line, where the linker of zig would look for shared libraries only. This
+# comes first among the dependencies and switches it to static ones.
+cc_library(
+    name = "static_link",
+    linkopts = ["-Wl,-Bstatic"],
+)
+
+rust_test(
+    name = "rules_test",
+    size = "small",
+    srcs = ["rules_test.rs"],
+    deps = [
+        # do not sort: static_link must come first.
+        ":static_link",
+        ":rules",
+    ],
+)

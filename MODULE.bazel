@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: Apache-2.0
+
+"""Марш на Дрину: a strategy game for the TIM-011 computer."""
+
+module(
+    name = "tim011_drina",
+    version = "0.0.0",
+    bazel_compatibility = [">=8.0.0"],
+)
+
+bazel_dep(name = "rules_cc", version = "0.2.17", dev_dependency = True)
+bazel_dep(name = "rules_rust", version = "0.74.0", dev_dependency = True)
+bazel_dep(name = "hermetic_cc_toolchain", version = "4.3.0", dev_dependency = True)
+bazel_dep(name = "buildifier_prebuilt", version = "10.3.0.2", dev_dependency = True)
+
+# The simulator and the new ROMs of the TIM-011, for the tests.
+bazel_dep(name = "tim011_rom", version = "0.0.0", dev_dependency = True)
+archive_override(
+    module_name = "tim011_rom",
+    integrity = "sha256-xyPEEHUtX4Pc+S14foPHmckCHrCSfM4uGkq97mdI8Yk=",
+    strip_prefix = "tim011-rom-0.1.1",
+    urls = ["https://github.com/filmil/tim011-rom/releases/download/v0.1.1/tim011-rom-0.1.1.tar.gz"],
+)
+
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust", dev_dependency = True)
+rust.toolchain(
+    edition = "2021",
+    versions = ["1.90.0"],
+)
+use_repo(rust, "rust_toolchains")
+
+register_toolchains(
+    "@rust_toolchains//:all",
+    dev_dependency = True,
+)
+
+# A C toolchain that needs no compiler on the host. rustc links through it,
+# and the tests build the rules of the game with it.
+zig = use_extension(
+    "@hermetic_cc_toolchain//toolchain:ext.bzl",
+    "toolchains",
+    dev_dependency = True,
+)
+use_repo(zig, "zig_sdk")
+
+register_toolchains(
+    "@zig_sdk//toolchain:linux_amd64_gnu.2.28",
+    dev_dependency = True,
+)
+
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+# The C compiler, assembler and linker for the HD64180, prebuilt for Linux.
+# See //third_party/sdcc:LICENSE.
+http_archive(
+    name = "sdcc",
+    build_file = "//third_party/sdcc:sdcc.BUILD",
+    integrity = "sha256-lnezCijgBk5N3GZl8Nt1587AsdaWwUch80q4VU/Lrc8=",
+    strip_prefix = "sdcc-4.3.0",
+    type = "tar.bz2",
+    urls = ["https://downloads.sourceforge.net/project/sdcc/sdcc-linux-amd64/4.3.0/sdcc-4.3.0-amd64-unknown-linux2.5.tar.bz2"],
+)

@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_test")
+
+package(default_visibility = ["//visibility:public"])
+
+# Turns the linker's Intel HEX file into a memory image.
+rust_binary(
+    name = "ihx2bin",
+    srcs = ["ihx2bin.rs"],
+)
+
+rust_test(
+    name = "ihx2bin_test",
+    size = "small",
+    crate = ":ihx2bin",
+)
+
+# Makes the diskette from the boot sector and the game.
+rust_binary(
+    name = "mkdisk",
+    srcs = ["mkdisk.rs"],
+)
+
+rust_test(
+    name = "mkdisk_test",
+    size = "small",
+    crate = ":mkdisk",
+)
