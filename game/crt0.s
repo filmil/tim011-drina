@@ -46,6 +46,12 @@ start:
 1$:	; The other variables start as zeros: all from _DATA to the end.
 	ld	hl,#s__DATA
 	ld	bc,#s__END
+	ld	a,l
+	cp	c
+	jr	nz,2$
+	ld	a,h
+	cp	b
+	jr	z,4$
 2$:	ld	(hl),#0
 	inc	hl
 	ld	a,l
@@ -54,7 +60,7 @@ start:
 	ld	a,h
 	cp	b
 	jr	nz,2$
-	call	gsinit
+4$:	call	gsinit
 	call	_main
 3$:	halt
 	jr	3$

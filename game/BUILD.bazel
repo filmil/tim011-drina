@@ -29,8 +29,9 @@ z80_bin(
         "//gen:data.c",
     ],
     code = "0x103",
-    # The boot sector keeps itself at FC00h while it loads the game.
-    top = "FC00",
+    # The boot sector keeps itself at FC00h while it loads the game in whole
+    # sectors of 1024 bytes, so the last one must end by F900h.
+    top = "F900",
 )
 
 # The rules and the data, built for the host, so that the tests can run

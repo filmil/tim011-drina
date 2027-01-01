@@ -46,7 +46,19 @@ impl Font {
             }
             glyphs.push(Glyph { ch, rows });
         }
-        Ok(Font { glyphs })
+        // Codes from NEWLINE up are not letters.
+        if glyphs.len() >= NEWLINE as usize {
+            return Err(format!("font.txt has {} letters", glyphs.len()));
+        }
+        let f = Font { glyphs };
+        // The game counts from the code of 0 to the code of a digit.
+        let zero = f.code('0').ok_or("font.txt has no 0")?;
+        for (k, d) in ('0'..='9').enumerate() {
+            if f.code(d) != Some(zero + k as u8) {
+                return Err("the digits of font.txt are not one after the other".into());
+            }
+        }
+        Ok(f)
     }
 
     /// The code of a character: its place in the font.

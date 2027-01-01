@@ -11,25 +11,34 @@
 STAT1 = 0x05
 RDR1 = 0x09
 CNTLA1 = 0x01
-; Channel 1 on, 8 bits with parity, and EFR clear, which clears the errors.
-CNTLA1_VALUE = 0x76
+; The bit of CNTLA1 that clears the errors when it is written as 0.
+EFR = 3
 
 	.area	_DATA
 _key:	.ds	1
 
 	.area	_CODE
-; Puts the code of a key into _key, or 0 when no key came.
+; Puts the code of a key into _key, or 0 when no key came. A code with a
+; parity or framing error is dropped.
 _kbd_poll:
 	in0	a,(STAT1)
 	ld	b,a
-	and	#0x70
-	jr	z,1$
-	; An overrun, a parity or a framing error: clear it.
-	ld	a,#CNTLA1_VALUE
-	out0	(CNTLA1),a
-1$:	xor	a
+	xor	a
 	bit	7,b
-	jr	z,2$
+	jr	z,1$
 	in0	a,(RDR1)
-2$:	ld	(_key),a
+1$:	ld	(_key),a
+	ld	a,b
+	and	#0x70
+	ret	z
+	; An overrun, a parity or a framing error: clear it, and drop the code
+	; unless only an overrun came, which loses an earlier one.
+	in0	a,(CNTLA1)
+	res	EFR,a
+	out0	(CNTLA1),a
+	ld	a,b
+	and	#0x30
+	ret	z
+	xor	a
+	ld	(_key),a
 	ret

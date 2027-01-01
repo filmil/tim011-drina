@@ -44,8 +44,15 @@ go:
 	ld	sp,#0
 	; Common area 1 from 1000h and the bank area below it, both with base
 	; 40000h: all of the logical space is RAM, and the ROM is gone.
+	ld	a,#0x40
+	out0	(0x38),a	; CBR
+	out0	(0x39),a	; BBR
 	ld	a,#0x10
-	out0	(0x3a),a
+	out0	(0x3a),a	; CBAR
+	; 1 memory and 3 I/O wait states, DMA requests by edge, and channel 1
+	; from the I/O port to memory, as the ROM leaves it.
+	ld	a,#0x6e
+	out0	(0x32),a	; DCNTL
 
 	ld	hl,(count)
 	ld	(left),hl
@@ -129,20 +136,32 @@ next:	; Reads the sectors of one head of one cylinder.
 	ld	b,a
 	call	get
 	ld	c,a
-	ld	e,#5
+	call	get
+	or	a
+	jp	nz,fail		; ST2: a CRC error or a wrong cylinder
+	ld	e,#4
 2$:	call	get
 	dec	e
 	jr	nz,2$
-	; A normal end, or the end of the track without a count from DMA.
+	; A normal end, or the end of the track, which the controller reports
+	; when the DMA channel did not end it.
 	ld	a,b
 	and	#0xc0
+	jr	nz,5$
+	ld	a,c
+	or	a
 	jr	z,3$
-	cp	#0x40
-	jr	nz,fail
+	jp	fail
+5$:	cp	#0x40
+	jp	nz,fail
 	ld	a,c
 	cp	#0x80
-	jr	nz,fail
-3$:
+	jp	nz,fail
+3$:	; The DMA channel must have moved every byte.
+	in0	a,(0x30)
+	bit	7,a
+	jp	nz,fail
+
 	; dest += n * 1024, left -= n
 	ld	a,(n)
 	ld	c,a
@@ -166,6 +185,10 @@ next:	; Reads the sectors of one head of one cylinder.
 	xor	#1
 	ld	(head),a
 	jp	nz,next
+	ld	hl,(left)
+	ld	a,h
+	or	l
+	jp	z,done
 	ld	a,(cyl)
 	inc	a
 	ld	(cyl),a
@@ -183,8 +206,16 @@ next:	; Reads the sectors of one head of one cylinder.
 	jr	z,4$		; no interrupt yet: a result of one byte
 	ld	b,a
 	call	get
+	ld	c,a
 	bit	5,b
 	jr	z,4$
+	; The seek must end normally, on the cylinder asked for.
+	ld	a,b
+	and	#0xc0
+	jp	nz,fail
+	ld	a,(cyl)
+	cp	c
+	jp	nz,fail
 	jp	next
 
 done:	; The motor stops when its line goes to 0.
@@ -196,7 +227,7 @@ done:	; The motor stops when its line goes to 0.
 
 fail:	; A sector that cannot be read: the computer stops.
 	halt
-	jr	fail
+	jp	fail
 
 ; Sends the byte in A to the controller.
 put:	ld	d,a
