@@ -266,6 +266,22 @@ fn panel(g: &Game) -> Vec<u8> {
 }
 
 #[test]
+fn the_arrow_keys_move_the_cursor() {
+    let mut g = Game::new();
+    g.start();
+    assert_eq!(g.cursor(), (14, 9));
+    for (name, key, to) in [
+        ("up", (0, 0), (14, 7)),
+        ("left", (4, 0), (13, 7)),
+        ("down", (1, 0), (13, 9)),
+        ("right", (5, 0), (14, 9)),
+    ] {
+        g.press(key);
+        assert_eq!(g.cursor(), to, "{name}");
+    }
+}
+
+#[test]
 fn the_cursor_cut_by_the_edge_of_the_map_leaves_it_whole() {
     let mut g = Game::new();
     g.start();
