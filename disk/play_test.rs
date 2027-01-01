@@ -271,8 +271,10 @@ fn the_arrow_keys_move_the_cursor() {
     g.start();
     assert_eq!(g.cursor(), (14, 9));
     for (name, key, to) in [
+        ("up", (0, 0), (14, 8)),
         ("up", (0, 0), (14, 7)),
         ("left", (4, 0), (13, 7)),
+        ("down", (1, 0), (13, 8)),
         ("down", (1, 0), (13, 9)),
         ("right", (5, 0), (14, 9)),
     ] {

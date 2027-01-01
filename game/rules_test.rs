@@ -128,8 +128,6 @@ fn keys_move_the_cursor() {
         (b'q', D_NW),
         (b'w', D_N),
         (b'x', D_S),
-        (0xc1, D_N),
-        (0xc2, D_S),
         (0xc3, D_E),
         (0xc4, D_W),
         (b'5', NONE),
@@ -141,6 +139,13 @@ fn keys_move_the_cursor() {
             assert_eq!(key_direction(k), d, "key {k:02x}");
             assert_eq!(key_is_help(k), 0, "key {k:02x}");
         }
+        // Up and down keep the column, in even and in odd rows.
+        for (row, up, down) in [(8, D_NE, D_SE), (9, D_NW, D_SW)] {
+            cursor_row = row;
+            assert_eq!(key_direction(0xc1), up, "up from row {row}");
+            assert_eq!(key_direction(0xc2), down, "down from row {row}");
+        }
+        rules_init();
         for k in [b'?', b'/', b'h', b'H'] {
             assert_eq!(key_is_help(k), 1, "key {k:02x}");
             assert_eq!(key_direction(k), NONE, "key {k:02x}");
@@ -157,5 +162,35 @@ fn keys_move_the_cursor() {
         }
         assert_eq!(cursor(), (13, 0));
         assert_eq!(cursor_move(D_N), 0);
+    }
+}
+
+#[test]
+fn the_arrows_alone_reach_every_hex() {
+    let _l = LOCK.lock().unwrap();
+    // SAFETY: calls into the rules under LOCK.
+    unsafe {
+        rules_init();
+        let start = (cursor_col, cursor_row);
+        let mut seen = std::collections::HashSet::from([start]);
+        let mut todo = vec![start];
+        while let Some((col, row)) = todo.pop() {
+            for key in 0xc1..=0xc4 {
+                cursor_col = col;
+                cursor_row = row;
+                cursor_move(key_direction(key));
+                let to = (cursor_col, cursor_row);
+                if seen.insert(to) {
+                    todo.push(to);
+                }
+            }
+        }
+        rules_init();
+        for row in 0..18 {
+            for col in 0..16 {
+                let inside = hex_in_game(col, row) != 0;
+                assert_eq!(seen.contains(&(col, row)), inside, "{col},{row}");
+            }
+        }
     }
 }

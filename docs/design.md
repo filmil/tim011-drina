@@ -101,8 +101,10 @@ keyboard without a keypad.
 | 8 | W | two rows up |
 | 2 | X | two rows down |
 
-The arrow keys move it too: up and down by two rows, left and right by one
-hex.
+The arrow keys move it too, by one hex.
+Up and down go one row and stay in the same column of the map data, so the
+frame sways half a hex from row to row.
+The arrows alone reach every hex.
 
 The frame does not leave the hexes of the game.
 
