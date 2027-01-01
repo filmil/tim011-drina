@@ -17,8 +17,8 @@ const D_N: u8 = 6;
 const D_S: u8 = 7;
 
 extern "C" {
-    static cursor_col: u8;
-    static cursor_row: u8;
+    static mut cursor_col: u8;
+    static mut cursor_row: u8;
     fn rules_init();
     fn hex_in_game(col: u8, row: u8) -> u8;
     fn hex_step(col: *mut u8, row: *mut u8, dir: u8) -> u8;

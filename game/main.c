@@ -3,11 +3,15 @@
 
 #include "game.h"
 
+/* Set once the first screen is drawn; the tests wait for it. */
+uint8_t started;
+
 void main(void)
 {
     uint8_t dir, col, row;
     rules_init();
     draw_screen();
+    started = 1;
     for (;;) {
         kbd_poll();
         if (!key)

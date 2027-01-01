@@ -144,8 +144,9 @@ fn data(m: &Map, font: &Font) -> Result<(String, String), String> {
     for p in &m.places {
         texts.push(font.encode(&p.name)?);
     }
-    if texts.len() > 255 {
-        return Err("more than 255 texts".into());
+    // 255 is NONE for the rules.
+    if texts.len() > 255 || m.units.len() >= 255 || m.places.len() >= 255 {
+        return Err("too many texts, units or places".into());
     }
 
     let mut h = String::new();

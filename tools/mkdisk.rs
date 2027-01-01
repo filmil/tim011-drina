@@ -20,8 +20,9 @@ const IMAGE: usize = 80 * 2 * 5 * SECTOR;
 const FILLER: u8 = 0xe5;
 /// Where the boot sector keeps the count of game sectors.
 const COUNT_AT: usize = 2;
-/// The boot sector loads the game from 100h and keeps itself at FC00h.
-const GAME_MAX: usize = 0xfc00 - 0x100;
+/// The boot sector loads the game in whole sectors from 100h and keeps
+/// itself at FC00h, so at most 62 sectors fit.
+const GAME_MAX: usize = 62 * SECTOR;
 
 fn disk(boot: &[u8], game: &[u8]) -> Result<Vec<u8>, String> {
     if boot.len() > SECTOR {

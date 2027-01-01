@@ -53,7 +53,7 @@ impl Screen {
     }
 
     /// A line from a to b, drawn with a brush of w by h pixels. With `dots`
-    /// only every second point is drawn.
+    /// only every third point is drawn.
     pub fn line(&mut self, a: (i32, i32), b: (i32, i32), brush: (i32, i32), level: u8, dots: bool) {
         let (dx, dy) = ((b.0 - a.0).abs(), -(b.1 - a.1).abs());
         let (sx, sy) = ((b.0 - a.0).signum(), (b.1 - a.1).signum());

@@ -26,6 +26,31 @@ const U_ON_MAP: u32 = 9;
 /// A unit's picture: 4 byte columns of 12 rows.
 const UNIT_COLS: usize = 4;
 const UNIT_ROWS: usize = 12;
+/// A number that data.h defines.
+fn defined(name: &str) -> u32 {
+    let text = String::from_utf8(read("DATA_H")).unwrap();
+    text.lines()
+        .find_map(|l| l.strip_prefix(&format!("#define {name} ")))
+        .unwrap_or_else(|| panic!("data.h defines no {name}"))
+        .trim()
+        .parse()
+        .unwrap()
+}
+
+/// The cursor picture: 8 byte columns of 21 rows, the center of its hex at
+/// pixel 16 and row 10.
+const CURSOR_COLS: usize = 8;
+const CURSOR_ROWS: usize = 21;
+
+/// The first byte column and row of the cursor around a hex.
+fn cursor_block(col: u8, row: u8) -> (usize, usize) {
+    let x = 24 * col as usize + 12 + if row % 2 == 1 { 12 } else { 0 };
+    (
+        x / 4 - CURSOR_COLS / 2,
+        14 * row as usize + 9 - CURSOR_ROWS / 2,
+    )
+}
+
 /// Keys of the keypad: row and bit of the keyboard matrix.
 const KEYPAD_4: (usize, u8) = (7, 2);
 const KEYPAD_8: (usize, u8) = (8, 1);
@@ -43,7 +68,8 @@ fn symbols() -> HashMap<String, u32> {
             let mut w = l.split_whitespace();
             let addr = u32::from_str_radix(w.next()?, 16).ok()?;
             let name = w.next()?;
-            name.starts_with('_').then(|| (name.to_string(), addr))
+            let symbol = name.starts_with('_') || name.starts_with("s__");
+            symbol.then(|| (name.to_string(), addr))
         })
         .collect()
 }
@@ -103,22 +129,29 @@ impl Game {
         self.run(0.3);
     }
 
-    /// Waits until the game has drawn its first screen: until the cursor
-    /// picture is on it.
+    /// Waits until the game has drawn its first screen.
     fn start(&mut self) {
         while self.time < 20.0 {
             self.run(0.25);
-            if self.m.cpu_state().0 >= 0x100
-                && self.m.cpu_state().0 < 0xfc00
-                && self.m.peek(RAM + self.syms["_main"]) != 0
-            {
-                let (c, r) = self.cursor();
-                if (c, r) != (0, 0) && self.panel_lit() > 100 {
-                    return;
-                }
+            if self.peek("_started", 0) == 1 {
+                return;
             }
         }
         panic!("the game did not start in 20 s");
+    }
+
+    /// What a byte of the map should hold without the cursor: a unit's
+    /// picture where a unit stands, else the map.
+    fn expected(&mut self, col: usize, row: usize) -> u8 {
+        for (ux, uy, pic) in self.unit_boxes() {
+            if (ux..ux + UNIT_COLS).contains(&col) && (uy..uy + UNIT_ROWS).contains(&row) {
+                return self.rom(
+                    "_unit_pictures",
+                    pic * UNIT_COLS * UNIT_ROWS + (col - ux) * UNIT_ROWS + row - uy,
+                );
+            }
+        }
+        self.rom("_screen_image", col * 256 + row)
     }
 
     /// Keeps the screen as a grey picture among the outputs of the test, in
@@ -148,7 +181,7 @@ impl Game {
 
     /// The byte columns and rows of each unit on the map.
     fn unit_boxes(&mut self) -> Vec<(usize, usize, usize)> {
-        let n = (self.syms["_cursor_col"] - self.syms["_units"]) / UNIT;
+        let n = defined("NUNIT");
         let mut out = Vec::new();
         for i in 0..n {
             let b = i * UNIT;
@@ -169,6 +202,17 @@ impl Game {
 }
 
 #[test]
+fn the_variables_leave_room_for_the_stack() {
+    let syms = symbols();
+    // The stack grows down from the top of memory; 1 KB is plenty.
+    assert!(
+        syms["s__END"] <= 0xfc00,
+        "the variables end at {:x}",
+        syms["s__END"]
+    );
+}
+
+#[test]
 fn the_game_starts_by_itself_within_seven_seconds() {
     let mut g = Game::new();
     g.start();
@@ -185,40 +229,26 @@ fn the_screen_shows_the_map_and_the_units() {
     g.start();
     let units = g.unit_boxes();
     assert_eq!(units.len(), 18, "the units of the first morning");
-    let (cc, cr) = g.cursor();
-    let cx = (24 * cc as usize + 12 + if cr % 2 == 1 { 12 } else { 0 }) / 4 - 4;
-    let cy = 14 * cr as usize + 9 - 10;
-    let mut units_seen = 0;
-    for &(ux, uy, pic) in &units {
-        for i in 0..UNIT_COLS {
-            for j in 0..UNIT_ROWS {
-                if (cx..cx + 8).contains(&(ux + i)) && (cy..cy + 21).contains(&(uy + j)) {
-                    continue;
-                }
-                let want = g.rom(
-                    "_unit_pictures",
-                    pic * UNIT_COLS * UNIT_ROWS + i * UNIT_ROWS + j,
-                );
-                assert_eq!(g.vram(ux + i, uy + j), want, "unit at {ux},{uy}");
-            }
-        }
-        units_seen += 1;
-    }
-    assert_eq!(units_seen, units.len());
+    let (cx, cy) = cursor_block(14, 9);
     let mut differ = 0;
     for col in 0..MAP_COLS {
         for row in 0..MAP_ROWS {
-            let in_unit = units.iter().any(|&(ux, uy, _)| {
-                (ux..ux + UNIT_COLS).contains(&col) && (uy..uy + UNIT_ROWS).contains(&row)
-            });
-            let in_cursor = (cx..cx + 8).contains(&col) && (cy..cy + 21).contains(&row);
-            if !in_unit && !in_cursor && g.vram(col, row) != g.rom("_screen_image", col * 256 + row)
-            {
+            let want = g.expected(col, row);
+            let got = g.vram(col, row);
+            if (cx..cx + CURSOR_COLS).contains(&col) && (cy..cy + CURSOR_ROWS).contains(&row) {
+                // The game ORs the cursor onto what is there.
+                let pic = g.rom("_cursor_picture", (col - cx) * CURSOR_ROWS + row - cy);
+                assert_eq!(got, want | pic, "the cursor at {col},{row}");
+            } else if got != want {
                 differ += 1;
             }
         }
     }
-    assert_eq!(differ, 0, "bytes of the map that differ from its picture");
+    assert_eq!(differ, 0, "bytes that differ from the map and the units");
+    let lit = (0..CURSOR_COLS * CURSOR_ROWS)
+        .filter(|&i| g.rom("_cursor_picture", i) != 0)
+        .count();
+    assert!(lit > 30, "the cursor has {lit} lit bytes");
 }
 
 #[test]
@@ -235,19 +265,12 @@ fn the_keypad_and_letters_move_the_cursor_and_the_panel_follows() {
     g.run(0.5);
     assert_eq!(g.cursor(), (13, 6), "q goes northwest");
     g.keep_picture("moved");
-    // The map under the old places of the cursor is whole again.
-    for row in 14 * 9 + 9 - 10..14 * 9 + 9 + 11 {
-        for col in 80..88 {
-            let under_unit = g.unit_boxes().iter().any(|&(ux, uy, _)| {
-                (ux..ux + UNIT_COLS).contains(&col) && (uy..uy + UNIT_ROWS).contains(&row)
-            });
-            if !under_unit {
-                assert_eq!(
-                    g.vram(col, row),
-                    g.rom("_screen_image", col * 256 + row),
-                    "{col},{row}"
-                );
-            }
+    // Where the cursor was at the start, the map and the unit are whole
+    // again.
+    let (cx, cy) = cursor_block(14, 9);
+    for col in cx..cx + CURSOR_COLS {
+        for row in cy..cy + CURSOR_ROWS {
+            assert_eq!(g.vram(col, row), g.expected(col, row), "{col},{row}");
         }
     }
 }
