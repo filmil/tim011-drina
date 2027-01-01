@@ -380,8 +380,8 @@ fn map_faults(g: &mut Game) -> usize {
     for b in (0..defined("NUNIT")).map(|i| i * UNIT) {
         if g.peek("_units", b + U_ORDERED) != 0 {
             let (c, r) = (g.peek("_units", b + U_COL), g.peek("_units", b + U_ROW));
-            let (x, y) = cursor_block(c, r);
-            shaded.push((x + 2, y + 4));
+            let x = 24 * usize::from(c) + 12 + if r % 2 == 1 { 12 } else { 0 };
+            shaded.push(((x - 8) / 4, 14 * usize::from(r) + 9 - 6));
         }
     }
     let mut n = 0;
@@ -464,4 +464,45 @@ fn orders_and_the_turns_of_two_players() {
     assert_eq!((g.peek("_side", 0), g.peek("_turn", 0)), (0, 1));
     assert!(g.unit_boxes().len() > 18, "more units in the afternoon");
     assert_eq!(map_faults(&mut g), 0);
+}
+
+#[test]
+fn a_march_through_a_unit_of_the_same_side() {
+    let mut g = Game::new();
+    g.start();
+    // The brigade on 14,7 rests, which makes it darker. Then the one on
+    // 14,9 marches north through it.
+    g.press(KEYPAD_8);
+    type_keys(&mut g, "o");
+    g.press(KEYPAD_2);
+    type_keys(&mut g, "m?");
+    assert_eq!(g.peek("_help", 0), 1, "the help during a march");
+    for _ in 0..3 {
+        g.press((0, 0));
+    }
+    assert_eq!(g.cursor(), (14, 6));
+    type_keys(&mut g, "\r");
+    g.run(2.0);
+    assert_eq!(g.peek("_help", 0), 0);
+    assert_eq!((g.peek("_units", U_COL), g.peek("_units", U_ROW)), (14, 6));
+    let way: Vec<(u8, u8)> = (0..3)
+        .map(|k| (g.peek("_path_col", k), g.peek("_path_row", k)))
+        .collect();
+    assert!(way.contains(&(14, 7)), "the way was {way:?}");
+    assert_eq!(map_faults(&mut g), 0);
+}
+
+#[test]
+fn the_end_of_the_battle() {
+    let mut g = Game::new();
+    g.start();
+    for _ in 0..30 {
+        type_keys(&mut g, "kkkk");
+    }
+    g.run(1.0);
+    assert_eq!((g.peek("_turn", 0), g.peek("_over", 0)), (29, 1));
+    g.keep_picture("over");
+    assert_eq!(map_faults(&mut g), 0);
+    type_keys(&mut g, "mk ");
+    assert_eq!(g.peek("_marching", 0), 255, "no orders after the end");
 }

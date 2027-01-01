@@ -12,7 +12,7 @@ the Allies in the First World War.
 The game is being written.
 Step 2 of [the plan](docs/design.md#steps) is on its way: two players take
 turns, and their units march, dig in and rest.
-Battles come next.
+Sight and battles come next.
 
 ![The title](docs/mockups/1-title.png)
 ![The map](docs/mockups/2-map.png)
