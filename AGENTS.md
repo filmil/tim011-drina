@@ -9,7 +9,10 @@ happened.
 `CLAUDE.md` and `GEMINI.md` are symlinks to it.
 Keep them symlinks.
 
-# This repository is public
+# This repository will be public
+
+It is private while the game is being written, and the owner opens it.
+Everything in the history then becomes public, so write every commit for that.
 
 * Everything in it is made for this game, or free to use, with its source and
   license named.
