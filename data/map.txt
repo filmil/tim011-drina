@@ -1,0 +1,141 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The map and the units at the start of the game.
+#
+# Empty lines and lines that begin with "#" do not count.
+# A line begins with a keyword.  Fields are separated by spaces, and a name is
+# the rest of the line.
+#
+# A hex is COLUMN,ROW, from 0,0 at the top left.  There are 16 columns and 17
+# rows.  The center of a hex is at these pixels:
+#
+#   x = 24 * column + 12, and 12 more in an odd row
+#   y = 14 * row + 9
+#
+# Column 15 of an odd row would be half outside of the picture.
+# It is not part of the game.
+
+# Terrain, one character for each hex:
+#   .  plain
+#   f  forest
+#   h  hill
+#   m  mountain
+#   t  town
+#   -  not part of the game
+terrain
+....f...........
+.........f.....-
+........t......f
+f..............-
+..f.......f.t...
+f..............-
+f....f...ff...f.
+....t.....f....-
+f....mmmhhh..f..
+....hmmmmmh...f-
+h.....hhhht.....
+...tf..hhh.f...-
+hf..h....f.f....
+..hhh......h..f-
+..hh......hhhf..
+f..mmtmm.hh....-
+...mmmmmm....f..
+end
+
+# river NAME SIZE POINTS
+# The points are pixels on the map, and can be outside of it.
+# A river is between two neighboring hexes when its line crosses the line
+# between their centers an odd number of times.
+# A big river can only be crossed at a crossing.
+river drina big 29,245 29,246 24,217 29,192 58,163 72,135 86,110 77,85 96,60 120,39 139,14
+river sava big -20,19 -10,19 38,25 86,10 139,14 182,4 216,19 245,35 264,50 298,55 341,56 370,85 398,97 400,103
+river jadar small 264,217 206,192 149,176 106,151 79,122
+river dobrava small 350,209 331,168 326,135 317,101 302,66
+
+# crossing HEX HEX
+# The two neighbors are on two sides of a big river.
+crossing 12,4 11,3
+crossing 3,7 2,7
+crossing 2,11 1,11
+
+# road HEXES
+# Each hex is a neighbor of the one before it.
+road 12,4 11,5 11,6 11,7 11,8 10,9 10,10
+road 12,4 11,4 10,3 9,3 9,2 8,2
+road 12,4 11,5 10,5 9,5 8,5 8,6 7,7 6,7 5,7 4,7
+road 4,7 4,8 3,9 3,10 3,11
+road 3,11 4,12 4,13 5,14 5,15
+road 10,10 11,10 12,10 13,10 14,10 14,11
+road 12,4 12,5 13,6 13,7 14,7 15,8
+road 3,11 4,11 5,11 6,12 6,13 7,13 8,14 8,15 9,16 10,16 11,16 12,16 13,16
+
+# place KIND HEX POINTS OWNER NAME
+# The points count for the side that holds the place.
+# OWNER is who holds it at the start: s is Serbia, a is Austria-Hungary.
+# The name of a height is for the side panel; it does not fit on the map.
+# A height must be on a hill or a mountain, and a town on a town.
+place town 12,4 20 a ШАБАЦ
+place town 3,11 10 a ЛОЗНИЦА
+place town 4,7 10 a ЛЕШНИЦА
+place town 10,10 5 s ТЕКЕРИШ
+place town 5,15 5 s КРУПАЊ
+place town 8,2 5 s БОГАТИЋ
+place height 9,9 15 s ТРОЈАН
+place height 7,9 20 s КОСАНИН ГРАД
+place height 5,9 10 a РАШУЉАЧА
+place height 8,10 10 s ВЕЛИКА ГЛАВА
+place height 7,10 10 s РАЈИН ГРОБ
+
+# label X Y SPACING TEXT
+# Names without a rule.  X and Y are the top left pixel of the first letter,
+# and SPACING is from letter to letter.
+# A label with the keyword vlabel goes down.
+label 224 6 10 САВА
+label 156 54 10 МАЧВА
+label 190 112 10 ЦЕР
+label 284 165 10 ИВЕРАК
+vlabel 34 30 9 ДРИНА
+
+# source SIDE HEX
+# Supply comes from here, and Serbian reinforcements too.
+source s 15,8
+source s 14,11
+source s 13,16
+source a 11,3
+source a 2,7
+source a 1,11
+
+# unit SIDE ID KIND HEX WHEN STRENGTH GUNS MORALE REST AMMUNITION NAME
+# KIND is inf, cav or gun.
+# WHEN is the day and the turn in which the unit appears: day 1 is 15 August,
+# and the turns are m (morning), a (afternoon) and n (night).
+# A unit that appears on an occupied hex waits until the hex is free.
+# STRENGTH is in hundreds of men.
+# The divisions are from docs/history.md.  The places, the numbers, the
+# brigades and the artillery units are made up.
+unit s komb1 inf 14,9 1m 72 18 9 5 8 КОМБИНОВАНА ДИВ. 1. БРИГАДА
+unit s komb2 inf 14,11 1m 70 18 9 5 8 КОМБИНОВАНА ДИВ. 2. БРИГАДА
+unit s mor1 inf 15,12 1a 72 18 9 6 8 МОРАВСКА ДИВ. 1. БРИГАДА
+unit s mor2 inf 14,13 1a 70 18 9 6 8 МОРАВСКА ДИВ. 2. БРИГАДА
+unit s sum1 inf 14,7 1m 74 18 9 7 8 ШУМАДИЈСКА ДИВ. 1. БРИГАДА
+unit s sum2 inf 15,6 1m 72 18 9 7 8 ШУМАДИЈСКА ДИВ. 2. БРИГАДА
+unit s konj cav 11,6 1m 30 8 9 8 7 КОЊИЧКА ДИВИЗИЈА
+unit s art2 gun 15,10 1a 12 36 8 6 7 АРТИЉЕРИЈА 2. АРМИЈЕ
+unit s sab inf 13,6 1m 25 4 7 4 5 ШАБАЧКИ ОДРЕД
+unit s mord1 inf 8,13 1m 55 12 7 6 6 МОРАВСКА ДИВ. 2. ПОЗИВА 1. БРИГАДА
+unit s mord2 inf 10,14 1m 55 12 7 6 6 МОРАВСКА ДИВ. 2. ПОЗИВА 2. БРИГАДА
+unit s art3 gun 11,13 1m 10 24 8 6 6 АРТИЉЕРИЈА 3. АРМИЈЕ
+unit a ldw21a inf 7,8 1m 78 20 7 4 8 21. ДИВИЗИЈА 1. БРИГАДА
+unit a ldw21b inf 6,7 1m 76 20 7 5 8 21. ДИВИЗИЈА 2. БРИГАДА
+unit a inf9a inf 5,9 1m 80 20 7 6 9 9. ДИВИЗИЈА 1. БРИГАДА
+unit a inf9b inf 4,9 1m 78 20 7 6 9 9. ДИВИЗИЈА 2. БРИГАДА
+unit a inf36a inf 5,11 1m 80 20 8 6 9 36. ДИВИЗИЈА 1. БРИГАДА
+unit a inf36b inf 4,11 1m 78 20 8 6 9 36. ДИВИЗИЈА 2. БРИГАДА
+unit a dom42a inf 4,13 1m 75 18 8 6 8 42. ДИВИЗИЈА 1. БРИГАДА
+unit a dom42b inf 3,13 1m 74 18 8 6 8 42. ДИВИЗИЈА 2. БРИГАДА
+unit a art8 gun 4,8 1a 12 42 7 7 9 АРТИЉЕРИЈА 5. АРМИЈЕ
+unit a inf44 inf 12,4 1m 35 8 7 7 9 44. ПУК
+unit a inf31 inf 11,3 3m 85 36 8 8 9 31. ДИВИЗИЈА
+unit a inf32 inf 11,3 3m 85 36 8 8 9 32. ДИВИЗИЈА
+unit a inf29 inf 11,3 4m 85 36 7 8 9 29. ДИВИЗИЈА
+unit a hau120 gun 11,3 3a 8 24 7 8 8 ХАУБИЦЕ 120 ММ
