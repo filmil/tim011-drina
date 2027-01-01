@@ -5,15 +5,16 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 package(default_visibility = ["//visibility:public"])
 
 # DRINA.IMG: the diskette that starts the game when the TIM-011 is switched
-# on: our own boot sector, and the game right after it.
+# on: our own boot sector, the picture of the map, and the game.
 genrule(
     name = "drina_img",
     srcs = [
         "//boot:boot.bin",
+        "//gen:image.bin",
         "//game:drina.bin",
     ],
     outs = ["drina.img"],
-    cmd = "$(execpath //tools:mkdisk) $(execpath //boot:boot.bin) $(execpath //game:drina.bin) $@",
+    cmd = "$(execpath //tools:mkdisk) $(execpath //boot:boot.bin) $(execpath //gen:image.bin) $(execpath //game:drina.bin) $@",
     tools = ["//tools:mkdisk"],
 )
 
@@ -27,6 +28,7 @@ rust_test(
         "//game:drina.bin",
         "//game:drina.map",
         "//gen:data.h",
+        "//gen:image.bin",
         "@tim011_rom//roms:boot.bin",
         "@tim011_rom//roms:keyboard.bin",
     ],
@@ -35,6 +37,7 @@ rust_test(
         "KEYBOARD_ROM": "$(rootpath @tim011_rom//roms:keyboard.bin)",
         "DISK": "$(rootpath :drina_img)",
         "GAME": "$(rootpath //game:drina.bin)",
+        "IMAGE": "$(rootpath //gen:image.bin)",
         "DATA_H": "$(rootpath //gen:data.h)",
         "MAP": "$(rootpath //game:drina.map)",
     },

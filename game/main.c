@@ -8,7 +8,7 @@ uint8_t started;
 
 void main(void)
 {
-    uint8_t dir, col, row;
+    uint8_t dir;
     rules_init();
     draw_screen();
     started = 1;
@@ -19,11 +19,9 @@ void main(void)
         dir = key_direction(key);
         if (dir == NONE)
             continue;
-        col = cursor_col;
-        row = cursor_row;
         if (!cursor_move(dir))
             continue;
-        erase_cursor(col, row);
+        erase_cursor();
         draw_cursor();
         draw_panel();
     }

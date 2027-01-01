@@ -45,6 +45,7 @@ impl Terrain {
 
 #[derive(Clone, Debug)]
 pub struct River {
+    pub name: String,
     pub big: bool,
     pub points: Vec<(i32, i32)>,
 }
@@ -189,6 +190,7 @@ impl Map {
                         .collect::<Result<Vec<_>, _>>()
                         .map_err(err)?;
                     m.rivers.push(River {
+                        name: words[0].to_string(),
                         big: words[1] == "big",
                         points,
                     });
@@ -576,6 +578,7 @@ mod tests {
     fn a_river_counts_where_it_crosses() {
         let m = Map {
             rivers: vec![River {
+                name: "x".into(),
                 big: false,
                 points: vec![(48, 0), (48, 100)],
             }],

@@ -19,7 +19,6 @@ z80_bin(
         "crt0.s",
         "sys.s",
         "video.s",
-        "//gen:image.s",
     ],
     base = "0100",
     c_srcs = [

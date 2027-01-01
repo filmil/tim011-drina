@@ -3,13 +3,15 @@
 //! Makes the data of the game from `data/map.txt` and `data/font.txt`.
 //!
 //! ```text
-//! gen MAP FONT DATA.c DATA.h IMAGE.s
+//! gen MAP FONT DATA.c DATA.h IMAGE.bin
 //! gen --preview MAP FONT OUT.pgm
 //! ```
 //!
 //! DATA.c and DATA.h hold the map, the units, the places, the texts, the
 //! letters and the pictures, for the game and for the tests of its rules.
-//! IMAGE.s holds the picture of the map as the video memory takes it.
+//! IMAGE.bin holds the picture of the map as the video memory takes it:
+//! 128 columns of 4 pixels, each of 256 rows. The diskette carries it, and
+//! the boot sector copies it to the screen.
 //! The preview is the first screen, with the units, as a grey picture in
 //! which a pixel is two wide and three high.
 
@@ -79,10 +81,10 @@ fn run(args: &[String]) -> Result<(), String> {
             let (c_text, h_text) = data(&map, &font)?;
             write(c, c_text)?;
             write(h, h_text)?;
-            write(s, image(&art::background(&map, &font)))
+            write(s, art::background(&map, &font).video())
         }
         _ => Err(
-            "usage: gen MAP FONT DATA.c DATA.h IMAGE.s, or gen --preview MAP FONT OUT.pgm".into(),
+            "usage: gen MAP FONT DATA.c DATA.h IMAGE.bin, or gen --preview MAP FONT OUT.pgm".into(),
         ),
     }
 }
@@ -296,23 +298,6 @@ fn data(m: &Map, font: &Font) -> Result<(String, String), String> {
     Ok((c, h))
 }
 
-/// The picture of the map as an assembly source, column by column.
-fn image(s: &Screen) -> String {
-    let mut out = String::from(
-        "; SPDX-License-Identifier: Apache-2.0\n\
-         ; Made by //gen from data/map.txt and data/font.txt. Do not edit.\n\
-         ; The map without units, as video memory: 128 columns of 256 rows.\n\n\
-         \t.module image\n\t.area _IMAGE\n\n_screen_image::\n",
-    );
-    for chunk in s.video().chunks(16) {
-        out.push_str("\t.db ");
-        let v: Vec<String> = chunk.iter().map(|b| format!("0x{b:02x}")).collect();
-        out.push_str(&v.join(","));
-        out.push('\n');
-    }
-    out
-}
-
 /// The first screen: the map, the units of the first turn and the cursor on
 /// the first of them.
 fn preview(m: &Map, font: &Font) -> Screen {
@@ -397,7 +382,6 @@ mod tests {
     #[test]
     fn the_image_has_every_byte_of_the_screen() {
         let (m, f) = parts();
-        let text = image(&art::background(&m, &f));
-        assert_eq!(text.matches("0x").count(), 128 * 256);
+        assert_eq!(art::background(&m, &f).video().len(), 128 * 256);
     }
 }
