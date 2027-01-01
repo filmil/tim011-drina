@@ -17,12 +17,15 @@ const RAM: u32 = 0x40000;
 const MAP_COLS: usize = 96;
 const MAP_ROWS: usize = 246;
 /// The size of a unit_t in rules.h, and where its fields are.
-const UNIT: u32 = 10;
+const UNIT: u32 = 13;
 const U_SIDE: u32 = 0;
 const U_KIND: u32 = 1;
 const U_COL: u32 = 2;
 const U_ROW: u32 = 3;
+const U_REST: u32 = 7;
 const U_ON_MAP: u32 = 9;
+const U_DUG: u32 = 10;
+const U_ORDERED: u32 = 11;
 /// A unit's picture: 4 byte columns of 12 rows.
 const UNIT_COLS: usize = 4;
 const UNIT_ROWS: usize = 12;
@@ -312,6 +315,13 @@ fn the_help_comes_first_and_the_question_mark_brings_it_back() {
     g.start();
     assert_eq!(g.peek("_help", 0), 1, "the help is shown at the start");
     let help = panel(&g);
+    // The E, the D and the C at the right edge are whole: each has pixels
+    // in both of its columns.
+    for row in [60, 69, 78] {
+        for col in [126, 127] {
+            assert!((row..row + 8).any(|r| g.vram(col, r) != 0), "{col},{row}");
+        }
+    }
     g.m.type_text("?");
     g.run(0.5);
     assert_eq!(g.peek("_help", 0), 0);
@@ -351,4 +361,107 @@ fn the_keypad_and_letters_move_the_cursor_and_the_panel_follows() {
             assert_eq!(g.vram(col, row), g.expected(col, row), "{col},{row}");
         }
     }
+}
+
+/// Types a text, and lets the game take it.
+fn type_keys(g: &mut Game, text: &str) {
+    for c in text.chars() {
+        g.m.type_text(&c.to_string());
+        g.run(0.6);
+    }
+}
+
+/// The bytes of the map that differ from the map with its units, outside of
+/// the cursor and of the units that had their order, which are shaded.
+fn map_faults(g: &mut Game) -> usize {
+    let (c, r) = g.cursor();
+    let (cx, cy) = cursor_block(c, r);
+    let mut shaded = Vec::new();
+    for b in (0..defined("NUNIT")).map(|i| i * UNIT) {
+        if g.peek("_units", b + U_ORDERED) != 0 {
+            let (c, r) = (g.peek("_units", b + U_COL), g.peek("_units", b + U_ROW));
+            let (x, y) = cursor_block(c, r);
+            shaded.push((x + 2, y + 4));
+        }
+    }
+    let mut n = 0;
+    for col in 0..MAP_COLS {
+        for row in 0..MAP_ROWS {
+            let inside = |x: usize, y: usize, w: usize, h: usize| {
+                (x..x + w).contains(&col) && (y..y + h).contains(&row)
+            };
+            if inside(cx, cy, CURSOR_COLS, CURSOR_ROWS) {
+                continue;
+            }
+            let mut want = g.expected(col, row);
+            if shaded
+                .iter()
+                .any(|&(x, y)| inside(x, y, UNIT_COLS, UNIT_ROWS))
+            {
+                want &= 0xaa;
+            }
+            n += usize::from(g.vram(col, row) != want);
+        }
+    }
+    n
+}
+
+#[test]
+fn a_march_from_the_keyboard() {
+    let mut g = Game::new();
+    g.start();
+    assert_eq!(map_faults(&mut g), 0);
+    type_keys(&mut g, "m");
+    g.run(1.0);
+    assert_eq!(g.peek("_marching", 0), 0);
+    assert!(map_faults(&mut g) > 20, "the marks are on the map");
+    g.keep_picture("march");
+    // Escape takes the marks away, and nothing has moved.
+    type_keys(&mut g, "\x1b");
+    g.run(1.0);
+    assert_eq!(g.peek("_marching", 0), 255);
+    assert_eq!(map_faults(&mut g), 0);
+    // One hex to the west and then up, with Enter to go.
+    type_keys(&mut g, "maq\r");
+    g.run(2.0);
+    assert_eq!(g.cursor(), (13, 8));
+    assert_eq!(
+        (g.peek("_units", U_COL), g.peek("_units", U_ROW)),
+        (13, 8),
+        "the first brigade marched"
+    );
+    assert_eq!(g.peek("_units", U_ORDERED), 1);
+    assert_eq!(map_faults(&mut g), 0, "the map is whole after the march");
+    g.keep_picture("marched");
+    // A second march in the same turn is refused.
+    type_keys(&mut g, "m");
+    assert_eq!(g.peek("_marching", 0), 255);
+}
+
+#[test]
+fn orders_and_the_turns_of_two_players() {
+    let mut g = Game::new();
+    g.start();
+    let rest = g.peek("_units", U_REST);
+    type_keys(&mut g, "o");
+    assert_eq!(g.peek("_units", U_REST), rest + 3);
+    // Space goes to the next unit, which digs in.
+    type_keys(&mut g, " u");
+    assert_eq!(g.peek("_units", UNIT + U_DUG), 1);
+    assert_eq!(g.cursor(), (14, 11));
+    assert_eq!(map_faults(&mut g), 0);
+    g.keep_picture("orders");
+    // The end of the turn asks first, and any other key goes back.
+    type_keys(&mut g, "ko");
+    assert_eq!(g.peek("_side", 0), 0);
+    type_keys(&mut g, "kk");
+    g.run(1.0);
+    assert_eq!((g.peek("_side", 0), g.peek("_turn", 0)), (1, 0));
+    assert_eq!(map_faults(&mut g), 0, "every unit is bright again");
+    g.keep_picture("austria");
+    type_keys(&mut g, "kk");
+    g.run(1.0);
+    assert_eq!((g.peek("_side", 0), g.peek("_turn", 0)), (0, 1));
+    assert!(g.unit_boxes().len() > 18, "more units in the afternoon");
+    assert_eq!(map_faults(&mut g), 0);
 }

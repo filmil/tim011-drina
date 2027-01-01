@@ -3,6 +3,7 @@
 //! Runs the rules of the game alone, built for the host, with the data of
 //! `data/map.txt`.
 
+use std::collections::{HashMap, HashSet};
 use std::ptr::addr_of;
 use std::sync::Mutex;
 
@@ -16,7 +17,61 @@ const D_SE: u8 = 5;
 const D_N: u8 = 6;
 const D_S: u8 = 7;
 
+const NUNIT: usize = 26;
+const NCOL: usize = 16;
+const NROW: usize = 17;
+const SERBIA: u8 = 0;
+const AUSTRIA: u8 = 1;
+const CAVALRY: u8 = 1;
+/// The cavalry division, and the 44th regiment, which stands in Šabac.
+const KONJ: usize = 6;
+const INF44: usize = 21;
+
+/// A unit, as game/rules.h has it.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+struct Unit {
+    side: u8,
+    kind: u8,
+    col: u8,
+    row: u8,
+    strength: u8,
+    guns: u8,
+    morale: u8,
+    rest: u8,
+    ammunition: u8,
+    on_map: u8,
+    dug: u8,
+    ordered: u8,
+    arrived: u8,
+}
+
+type Grid = [[u8; NCOL]; NROW];
+
 extern "C" {
+    static mut units: [Unit; NUNIT];
+    static mut turn: u8;
+    static mut side: u8;
+    static mut over: u8;
+    static march_cost: Grid;
+    static path_col: [u8; 12];
+    static path_row: [u8; 12];
+    static terrain: Grid;
+    static roads: Grid;
+    static small_rivers: Grid;
+    static big_rivers: Grid;
+    static crossings: Grid;
+    fn key_order(key: u8) -> u8;
+    fn unit_ready(i: u8) -> u8;
+    fn unit_points(i: u8) -> u8;
+    fn unit_next(i: u8) -> u8;
+    fn side_points(s: u8) -> u8;
+    fn march_find(i: u8);
+    fn march_can(col: u8, row: u8) -> u8;
+    fn march_go(i: u8, col: u8, row: u8) -> u8;
+    fn order_dig(i: u8);
+    fn order_rest(i: u8);
+    fn turn_end();
     static mut cursor_col: u8;
     static mut cursor_row: u8;
     fn rules_init();
@@ -172,7 +227,7 @@ fn the_arrows_alone_reach_every_hex() {
     unsafe {
         rules_init();
         let start = (cursor_col, cursor_row);
-        let mut seen = std::collections::HashSet::from([start]);
+        let mut seen = HashSet::from([start]);
         let mut todo = vec![start];
         while let Some((col, row)) = todo.pop() {
             for key in 0xc1..=0xc4 {
@@ -191,6 +246,275 @@ fn the_arrows_alone_reach_every_hex() {
                 let inside = hex_in_game(col, row) != 0;
                 assert_eq!(seen.contains(&(col, row)), inside, "{col},{row}");
             }
+        }
+    }
+}
+
+/// Every unit on the map, as a list.
+fn all_units() -> Vec<Unit> {
+    // SAFETY: read under LOCK.
+    unsafe { *addr_of!(units) }.to_vec()
+}
+
+fn set_unit(i: usize, f: impl Fn(&mut Unit)) {
+    // SAFETY: written under LOCK.
+    unsafe { f(&mut (*std::ptr::addr_of_mut!(units))[i]) }
+}
+
+/// The cost of each march of a unit, worked out again in a plain way: every
+/// step is tried until nothing gets cheaper.
+fn plain_costs(i: usize) -> HashMap<(u8, u8), u8> {
+    let list = all_units();
+    let me = list[i];
+    // SAFETY: reads tables that do not change, and a function without state.
+    let (points, tr, ro, sm, bi, cr) = unsafe {
+        (
+            unit_points(i as u8),
+            terrain,
+            roads,
+            small_rivers,
+            big_rivers,
+            crossings,
+        )
+    };
+    let at = |g: &Grid, h: (u8, u8)| g[h.1 as usize][h.0 as usize];
+    let has = |g: &Grid, h: (u8, u8), d: u8| at(g, h) >> d & 1 == 1;
+    let enemies: Vec<(u8, u8)> = list
+        .iter()
+        .filter(|u| u.on_map != 0 && u.side != me.side)
+        .map(|u| (u.col, u.row))
+        .collect();
+    let near = |h: (u8, u8)| {
+        (0..6).any(|d| {
+            (!has(&bi, h, d) || has(&cr, h, d))
+                && step(h.0, h.1, d).is_some_and(|n| enemies.contains(&n))
+        })
+    };
+    let start = (me.col, me.row);
+    let mut cost = HashMap::from([(start, 0u8)]);
+    loop {
+        let mut better = false;
+        for (h, c) in cost.clone() {
+            if h != start && near(h) {
+                continue;
+            }
+            for d in 0..6 {
+                let Some(n) = step(h.0, h.1, d) else { continue };
+                if at(&tr, n) == 5 || enemies.contains(&n) {
+                    continue;
+                }
+                let t = if has(&bi, h, d) {
+                    if h != start || !has(&cr, h, d) {
+                        continue;
+                    }
+                    points
+                } else if has(&ro, h, d) {
+                    c + 1
+                } else {
+                    c + [2, 3, 3, 4, 2][at(&tr, n) as usize] + 2 * has(&sm, h, d) as u8
+                };
+                if t <= points && cost.get(&n).is_none_or(|&old| t < old) {
+                    cost.insert(n, t);
+                    better = true;
+                }
+            }
+        }
+        if !better {
+            return cost;
+        }
+    }
+}
+
+#[test]
+fn a_march_costs_what_the_design_says() {
+    let _l = LOCK.lock().unwrap();
+    // SAFETY: calls into the rules under LOCK.
+    unsafe {
+        rules_init();
+        let mut hexes = 0;
+        for (i, u) in all_units().iter().enumerate() {
+            if u.on_map == 0 {
+                continue;
+            }
+            march_find(i as u8);
+            let want = plain_costs(i);
+            for row in 0..NROW as u8 {
+                for col in 0..NCOL as u8 {
+                    let got = (*addr_of!(march_cost))[row as usize][col as usize];
+                    let w = want.get(&(col, row)).copied().unwrap_or(NONE);
+                    assert_eq!(got, w, "unit {i} to {col},{row}");
+                    let stop = got != NONE && unit_at(col, row) == NONE;
+                    assert_eq!(march_can(col, row) != 0, stop, "unit {i} on {col},{row}");
+                    hexes += stop as usize;
+                }
+            }
+        }
+        assert!(hexes > 200, "only {hexes} marches in all");
+    }
+}
+
+#[test]
+fn a_march_moves_the_unit_along_a_way_and_is_its_order() {
+    let _l = LOCK.lock().unwrap();
+    // SAFETY: calls into the rules under LOCK.
+    unsafe {
+        rules_init();
+        order_dig(0);
+        assert_eq!(all_units()[0].dug, 1);
+        set_unit(0, |u| u.ordered = 0);
+        march_find(0);
+        // The farthest hex that it can stop on.
+        let (to, _) = plain_costs(0)
+            .into_iter()
+            .filter(|&((c, r), _)| march_can(c, r) != 0)
+            .max_by_key(|&(h, c)| (c, h))
+            .unwrap();
+        let n = march_go(0, to.0, to.1) as usize;
+        assert!(n >= 2, "a march of {n} hexes");
+        let mut at = (14, 9);
+        for k in 0..n {
+            let next = ((*addr_of!(path_col))[k], (*addr_of!(path_row))[k]);
+            assert!((0..6).any(|d| step(at.0, at.1, d) == Some(next)));
+            at = next;
+        }
+        assert_eq!(at, to);
+        let u = all_units()[0];
+        assert_eq!((u.col, u.row), to);
+        assert_eq!((u.ordered, u.dug), (1, 0), "a march leaves the trenches");
+        assert_eq!(u.rest, 5 - 2, "a long march tires by 2");
+        assert_eq!(unit_points(0), 4, "a tired unit has half of its points");
+        assert_eq!(unit_ready(0), 0);
+        march_find(0);
+        assert_eq!(march_go(0, 14, 9), 0, "only one order in a turn");
+    }
+}
+
+#[test]
+fn a_big_river_takes_all_the_points_and_a_crossing() {
+    let _l = LOCK.lock().unwrap();
+    // SAFETY: calls into the rules under LOCK.
+    unsafe {
+        rules_init();
+        let edge = (0..6).find(|&d| step(12, 4, d) == Some((11, 3))).unwrap();
+        let cost = |c: usize, r: usize| (*addr_of!(march_cost))[r][c];
+        march_find(INF44 as u8);
+        assert_eq!(cost(11, 3), 8, "over the Sava at Šabac");
+        // From a hex next to Šabac there is no way over in the same turn.
+        let back = step(12, 4, (edge + 3) % 6).unwrap();
+        set_unit(INF44, |u| (u.col, u.row) = back);
+        march_find(INF44 as u8);
+        assert_eq!(cost(11, 3), NONE);
+        assert_ne!(cost(12, 4), NONE, "but Šabac is near");
+    }
+}
+
+#[test]
+fn a_march_ends_next_to_an_enemy_and_takes_places() {
+    let _l = LOCK.lock().unwrap();
+    // SAFETY: calls into the rules under LOCK.
+    unsafe {
+        rules_init();
+        // Alone on the map but for an enemy: only hexes next to it stop a
+        // march, and the enemy's own hex cannot be entered.
+        for i in 0..NUNIT {
+            set_unit(i, |u| u.on_map = 0);
+        }
+        set_unit(KONJ, |u| (u.on_map, u.col, u.row) = (1, 10, 10));
+        set_unit(INF44, |u| (u.on_map, u.col, u.row) = (1, 8, 10));
+        assert_eq!(all_units()[KONJ].kind, CAVALRY);
+        march_find(KONJ as u8);
+        assert_eq!(march_can(8, 10), 0, "the enemy is there");
+        assert_eq!(march_can(9, 10), 1, "next to the enemy");
+        assert_eq!(march_can(9, 9), 1, "Trojan");
+        let before = (side_points(SERBIA), side_points(AUSTRIA));
+        // Rašuljača, at 5,9, is Austrian, worth 10 points, until somebody
+        // else comes.
+        set_unit(KONJ, |u| (u.col, u.row) = (6, 9));
+        set_unit(INF44, |u| (u.col, u.row) = (12, 4));
+        march_find(KONJ as u8);
+        assert!(march_go(KONJ as u8, 5, 9) > 0);
+        assert_eq!(side_points(SERBIA), before.0 + 10);
+        assert_eq!(side_points(AUSTRIA), before.1 - 10);
+    }
+}
+
+#[test]
+fn digging_in_and_rest_have_their_limits() {
+    let _l = LOCK.lock().unwrap();
+    // SAFETY: calls into the rules under LOCK.
+    unsafe {
+        rules_init();
+        for want in [1, 2, 3, 3] {
+            set_unit(0, |u| u.ordered = 0);
+            order_dig(0);
+            assert_eq!(all_units()[0].dug, want);
+        }
+        // Rest and morale grow by 3 and 1, up to 10.
+        for (rest, morale) in [(8, 10), (10, 10), (10, 10)] {
+            set_unit(0, |u| u.ordered = 0);
+            order_rest(0);
+            let u = all_units()[0];
+            assert_eq!((u.rest, u.morale), (rest, morale));
+        }
+        order_rest(INF44 as u8);
+        assert_eq!(all_units()[INF44].ordered, 0, "it is not their turn");
+    }
+}
+
+#[test]
+fn the_sides_take_turns_for_ten_days() {
+    let _l = LOCK.lock().unwrap();
+    // SAFETY: calls into the rules under LOCK.
+    unsafe {
+        rules_init();
+        let on_map = || all_units().iter().filter(|u| u.on_map != 0).count();
+        assert_eq!(on_map(), 18);
+        for t in 0..30 {
+            assert_eq!((turn, side, over), (t, SERBIA, 0));
+            let first = unit_next(NUNIT as u8 - 1);
+            assert_eq!(cursor(), {
+                let u = all_units()[first as usize];
+                (u.col, u.row)
+            });
+            order_rest(first);
+            assert_ne!(unit_next(first), first, "it has its order");
+            turn_end();
+            assert_eq!((turn, side, over), (t, AUSTRIA, 0));
+            assert!(all_units().iter().all(|u| u.ordered == 0));
+            turn_end();
+            // Three divisions and the howitzers come to one hex; each finds
+            // its own room near it.
+            let mut seen = HashSet::new();
+            for u in all_units().iter().filter(|u| u.on_map != 0) {
+                assert!(seen.insert((u.col, u.row)), "two units on one hex");
+            }
+        }
+        assert_eq!(on_map(), NUNIT, "every unit came");
+        assert_eq!((turn, over), (29, 1));
+        assert_eq!(unit_next(0), NONE, "no orders after the end");
+        turn_end();
+        assert_eq!((turn, over), (29, 1));
+    }
+}
+
+#[test]
+fn keys_give_orders_and_do_not_move_the_cursor() {
+    // SAFETY: functions without state, but for the row of the cursor.
+    let _l = LOCK.lock().unwrap();
+    unsafe {
+        for (k, o) in [
+            (b'm', 1),
+            (b'M', 1),
+            (b'U', 2),
+            (b'y', 2),
+            (b'o', 3),
+            (b'K', 4),
+            (b' ', 5),
+            (b'q', 0),
+            (b'?', 0),
+        ] {
+            assert_eq!(key_order(k), o, "key {k:02x}");
+            assert!(o == 0 || key_direction(k) == NONE && key_is_help(k) == 0);
         }
     }
 }

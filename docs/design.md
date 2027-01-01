@@ -57,10 +57,18 @@ Austro-Hungarian units are dark with a bright frame.
 | Across a small river | 2 more | +1 |
 | Across the Drina or the Sava | all points, only at a crossing | +2 |
 
+A road has a bridge over a small river, so the step still costs 1.
+The step over the Drina or the Sava has to be the first and only one of a
+march.
+
 ## Time
 
 The game has ten days with three turns each: morning, afternoon and night.
-In a turn the one side gives orders to all its units, and then the other.
+In a turn the Serbian side gives orders to all its units, and then the
+Austro-Hungarian one.
+Reinforcements come at the start of a turn.
+When another unit is on their hex, they come to a hex next to it, and when
+there is no room, they wait for the next turn.
 At night units see and shoot only the next hex, guns do not fire over a
 distance, and a charge is stronger.
 
@@ -127,6 +135,25 @@ Each unit takes one order in a turn.
 | О | Одмор | Rest | +3 rest, +1 morale |
 | К | Крај потеза | End turn | |
 
+A unit that has had its order is darker until the end of the turn.
+`U` and `Y` both dig in, because the Cyrillic У looks like a Y.
+The space bar moves the cursor to the next unit without an order.
+`K` asks before it ends the turn, and a second `K` confirms it.
+
+For a march a bright spot marks each hex that the unit can go to.
+The player moves the cursor there, and `Enter` or `M` starts the march.
+`Esc` goes back.
+
+* A unit can go through units of its own side, and stops on a free hex.
+* It cannot go through an enemy, and its march ends on a hex next to one.
+  An enemy across the Drina or the Sava counts only at a crossing.
+* A march costs 1 rest, and 2 when it takes more than 4 points.
+* A unit that marches leaves its trenches.
+* Towns and heights on the way, and at the end of it, go to the side of the
+  unit.
+
+Attacks and fire over a distance come in step 3.
+
 Before an attack the side panel shows the odds and each reason for them.
 
 ## Battle
@@ -175,6 +202,7 @@ Towns and named heights, such as Trojan, Kosanin Grad and Velika Glava, have
 points.
 The Serbian player wins when no enemy is left east of the Drina, or has the
 most points after the last day.
+The side panel shows the points of the side that gives orders.
 The telegram at the end of each day names the changes, the losses and the
 points.
 
@@ -220,7 +248,7 @@ The game has sounds for marching, rifles, guns and the telegraph.
   So it costs the program no memory.
   The game saves what the cursor covers before it draws the cursor, and
   puts it back when the cursor leaves.
-  Units will do the same when they move, in step 2.
+  It does the same for units, and for the marks of a march.
 * Saved games are on the same diskette, in five places.
 * `drina.com` is the same game for a CP/M diskette, if the program stays small
   enough for it.
@@ -240,7 +268,8 @@ The game has sounds for marching, rifles, guns and the telegraph.
 ## Steps
 
 1. The map on the screen, a cursor, and the units.
-2. Orders and marches, turns, sight, and two players at one keyboard.
+2. Orders and marches, turns, and two players at one keyboard, and then
+   sight.
 3. Battles, supply, weather, and the telegram.
 4. The computer as a player.
 5. The title, the music and the sounds.

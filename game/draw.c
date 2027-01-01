@@ -16,6 +16,8 @@ static const uint8_t spread[16] = {
 };
 
 static uint8_t letter[16];
+/* 0xff draws letters dark on a bright ground. */
+static uint8_t inverse;
 
 /* The pixel of the center of a hex. */
 static uint16_t hex_x(uint8_t col, uint8_t row)
@@ -33,10 +35,13 @@ static void glyph(uint8_t col, uint8_t row, uint8_t code, uint8_t level)
 {
     uint8_t i, bits;
     const uint8_t *g = glyphs[code];
+    /* Past the last column the ports are not video memory any more. */
+    if (col > PANEL_END - 2)
+        return;
     for (i = 0; i < 8; i++) {
         bits = g[i];
-        letter[i] = spread[bits >> 4] & level;
-        letter[8 + i] = spread[bits & 15] & level;
+        letter[i] = (spread[bits >> 4] & level) ^ inverse;
+        letter[8 + i] = (spread[bits & 15] & level) ^ inverse;
     }
     vx = col;
     vy = row;
@@ -98,17 +103,101 @@ static void bar(uint8_t col, uint8_t row, uint8_t value)
         fill(col + i, row, 1, 7, i < value ? 0x3f : 0x15);
 }
 
-static void draw_unit(uint8_t i)
+/* Where each unit is drawn, as video column and row, and what it covers. */
+#define UNIT_BYTES (UNIT_W / 4 * UNIT_H)
+static uint8_t unit_x[NUNIT], unit_y[NUNIT], unit_shown[NUNIT];
+static uint8_t under_unit[NUNIT][UNIT_BYTES];
+
+static void unit_blit(uint8_t i, uint8_t mode, uint8_t *src)
 {
-    const unit_t *u = &units[i];
-    vx = (hex_x(u->col, u->row) - UNIT_W / 2) / 4;
-    vy = hex_y(u->row) - UNIT_H / 2;
+    vx = unit_x[i];
+    vy = unit_y[i];
     vw = UNIT_W / 4;
     vh = UNIT_H;
-    vsrc = (uint8_t *)unit_pictures[u->side * 3 + u->kind];
+    vsrc = src;
     vstride = UNIT_H;
-    vmode = V_COPY;
+    vmode = mode;
     vblit();
+}
+
+static uint8_t *unit_picture(uint8_t i)
+{
+    return (uint8_t *)unit_pictures[units[i].side * 3 + units[i].kind];
+}
+
+void draw_unit(uint8_t i)
+{
+    if (unit_shown[i])
+        return;
+    unit_x[i] = (hex_x(units[i].col, units[i].row) - UNIT_W / 2) / 4;
+    unit_y[i] = hex_y(units[i].row) - UNIT_H / 2;
+    unit_blit(i, V_SAVE, under_unit[i]);
+    unit_blit(i, V_COPY, unit_picture(i));
+    unit_shown[i] = 1;
+}
+
+void erase_unit(uint8_t i)
+{
+    if (!unit_shown[i])
+        return;
+    unit_blit(i, V_COPY, under_unit[i]);
+    unit_shown[i] = 0;
+}
+
+void shade_unit(uint8_t i)
+{
+    static uint8_t shaded[UNIT_BYTES];
+    const uint8_t *p = unit_picture(i);
+    uint8_t k;
+    if (!unit_shown[i])
+        return;
+    for (k = 0; k < UNIT_BYTES; k++)
+        shaded[k] = p[k] & MID;
+    unit_blit(i, V_COPY, shaded);
+}
+
+/* A mark is a bright spot with a dark row above and below it, in the middle
+   of a hex. */
+#define MARK_H 5
+static const uint8_t mark[MARK_H] = {0, 0xff, 0xff, 0xff, 0};
+static uint8_t under_mark[NROW][NCOL][MARK_H];
+static uint8_t marks_shown;
+
+static void marks_blit(uint8_t shown)
+{
+    uint8_t c, r;
+    for (r = 0; r < NROW; r++) {
+        for (c = 0; c < NCOL; c++) {
+            if (!march_can(c, r))
+                continue;
+            vx = hex_x(c, r) / 4;
+            vy = hex_y(r) - MARK_H / 2;
+            vw = 1;
+            vh = MARK_H;
+            vstride = MARK_H;
+            vsrc = under_mark[r][c];
+            vmode = shown ? V_SAVE : V_COPY;
+            vblit();
+            if (!shown)
+                continue;
+            vsrc = (uint8_t *)mark;
+            vmode = V_COPY;
+            vblit();
+        }
+    }
+    marks_shown = shown;
+}
+
+void draw_marks(void)
+{
+    if (!marks_shown)
+        marks_blit(1);
+}
+
+void erase_marks(void)
+{
+    if (marks_shown)
+        marks_blit(0);
 }
 
 /* The block of the cursor around a hex, cut to the map: its first column
@@ -179,6 +268,16 @@ void erase_cursor(void)
     cursor_shown = 0;
 }
 
+void draw_message(uint8_t t)
+{
+    static uint8_t shown = NONE;
+    if (t == shown)
+        return;
+    shown = t;
+    fill(0, 248, 128, 8, 0);
+    text(0, 248, texts[t], t == T_HELP ? MID : BRIGHT);
+}
+
 /* The screen after the boot sector has put the map on it: the units, the
    cursor, the line of messages and the side panel. */
 void draw_screen(void)
@@ -189,7 +288,7 @@ void draw_screen(void)
             draw_unit(i);
     }
     draw_cursor();
-    text(0, 248, texts[T_HELP], MID);
+    draw_message(T_HELP);
     draw_panel();
 }
 
@@ -200,9 +299,35 @@ static void draw_help(void)
     text(PANEL_COL, 40, texts[T_HELP_MOVE], MID);
     text(PANEL_COL + 2, 60, texts[T_HELP_KEYPAD], BRIGHT);
     text(PANEL_COL + 14, 69, texts[T_HELP_OR], MID);
-    text(PANEL_COL + 22, 60, texts[T_HELP_LETTERS], BRIGHT);
+    text(PANEL_COL + 21, 60, texts[T_HELP_LETTERS], BRIGHT);
     text(PANEL_COL, 96, texts[T_HELP_ROWS], MID);
-    text(PANEL_COL, 130, texts[T_HELP_KEY], MID);
+    text(PANEL_COL, 129, texts[T_HELP_KEY], MID);
+    text(PANEL_COL, 146, texts[T_HELP_ORDERS], MID);
+}
+
+/* An order that the player can give: its first letter is the key. */
+static void menu(uint8_t row, uint8_t t)
+{
+    uint8_t first[2];
+    fill(PANEL_COL, row - 1, 2, 10, BRIGHT);
+    first[0] = texts[t][0];
+    first[1] = G_END;
+    inverse = 0xff;
+    text(PANEL_COL, row, first, BRIGHT);
+    inverse = 0;
+    text(PANEL_COL + 3, row, texts[t] + 1, BRIGHT);
+}
+
+/* The points of the way from the marching unit to the cursor. */
+static void draw_way(void)
+{
+    uint8_t c;
+    if (!march_can(cursor_col, cursor_row))
+        return;
+    c = text(PANEL_COL, 200, texts[T_WAY], MID);
+    c = number(c + 2, 200, march_cost[cursor_row][cursor_col], BRIGHT);
+    c = text(c + 2, 200, texts[T_OF], MID);
+    number(c + 2, 200, unit_points(marching), BRIGHT);
 }
 
 /* The side panel: the date, the hex under the cursor and its unit. */
@@ -219,6 +344,12 @@ void draw_panel(void)
     text(c + 4, 4, texts[T_MONTH], BRIGHT);
     text(PANEL_COL, 14, texts[T_MORNING + turn % 3], BRIGHT);
 
+    /* The side that gives orders, and the points of its places. */
+    text(PANEL_COL, 215, texts[T_MOVES], MID);
+    text(PANEL_COL, 225, texts[side == SIDE_SERBIA ? T_SERBIA : T_AUSTRIA], BRIGHT);
+    c = number(PANEL_COL, 235, side_points(side), MID);
+    text(c + 2, 235, texts[T_POINTS], MID);
+
     if (help) {
         draw_help();
         return;
@@ -231,6 +362,8 @@ void draw_panel(void)
         text(c + 2, 48, texts[T_POINTS], MID);
     }
 
+    if (marching != NONE)
+        draw_way();
     u = unit_at(cursor_col, cursor_row);
     if (u == NONE)
         return;
@@ -249,4 +382,18 @@ void draw_panel(void)
     bar(PANEL_COL + 17, 129, un->rest);
     text(PANEL_COL, 138, texts[T_AMMUNITION], MID);
     bar(PANEL_COL + 17, 138, un->ammunition);
+    if (un->dug) {
+        c = text(PANEL_COL, 147, texts[T_DUG], MID);
+        number(c + 2, 147, un->dug, BRIGHT);
+    }
+    if (marching != NONE || un->side != side || over)
+        return;
+    if (un->ordered) {
+        text(PANEL_COL, 161, texts[T_ORDERED], MID);
+        return;
+    }
+    menu(161, T_MARCH);
+    menu(172, T_DIG);
+    menu(183, T_REST_ORDER);
+    menu(194, T_END);
 }
