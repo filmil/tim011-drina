@@ -46,7 +46,7 @@ const TEXTS: &[(&str, &str)] = &[
     ("T_POINTS", "ПОЕНА"),
     (
         "T_HELP",
-        "ОКВИР: СТРЕЛИЦЕ, 7 8 9 4 6 1 2 3, Q W E A D Z X C  ? ПОМОЋ",
+        "СТРЕЛИЦЕ: ОКВИР  M U O: НАРЕЂЕЊА  K: КРАЈ ПОТЕЗА  ?: ПОМОЋ",
     ),
     ("T_HELP_TITLE", "ПОМОЋ"),
     ("T_HELP_MOVE", "ОКВИР ПО КАРТИ:"),
@@ -57,11 +57,40 @@ const TEXTS: &[(&str, &str)] = &[
         "T_HELP_ROWS",
         "8 2 W X: ДВА\nРЕДА ГОРЕ/ДОЛЕ\nСТРЕЛИЦЕ: ЈЕДАН",
     ),
-    ("T_HELP_KEY", "? ИЛИ H:\nОВА ПОМОЋ\nИЛИ ЈЕДИНИЦА"),
+    ("T_HELP_KEY", "? ИЛИ H: ПОМОЋ"),
+    (
+        "T_HELP_ORDERS",
+        "M МАРШ\nU УКОПАЈ СЕ\nO ОДМОР\nK КРАЈ ПОТЕЗА\nРАЗМАК: СЛЕДЕЋА\nЈЕДИНИЦА",
+    ),
+    ("T_MARCH", "МАРШ"),
+    ("T_DIG", "УКОПАЈ СЕ"),
+    ("T_REST_ORDER", "ОДМОР"),
+    ("T_END", "КРАЈ ПОТЕЗА"),
+    ("T_ORDERED", "НАРЕЂЕЊЕ ДАТО"),
+    ("T_DUG", "УКОПАНА"),
+    ("T_MOVES", "НА ПОТЕЗУ"),
+    ("T_WAY", "ПУТ"),
+    ("T_OF", "ОД"),
+    (
+        "T_MSG_MARCH",
+        "МАРШ: ОКВИРОМ ИЗАБЕРИ ТАЧКУ.  ENTER ИДЕ, ESC ОДУСТАЈЕ",
+    ),
+    ("T_MSG_NO_WAY", "ТАМО НЕ МОЖЕ ДА СТИГНЕ У ОВОМ ПОТЕЗУ"),
+    ("T_MSG_NOT_YOURS", "ИЗАБЕРИ СВОЈУ ЈЕДИНИЦУ. РАЗМАК: СЛЕДЕЋА"),
+    ("T_MSG_ORDERED", "ОВА ЈЕДИНИЦА ЈЕ ВЕЋ ДОБИЛА НАРЕЂЕЊЕ"),
+    ("T_MSG_ALL", "СВЕ ЈЕДИНИЦЕ ИМАЈУ НАРЕЂЕЊЕ.  K: КРАЈ ПОТЕЗА"),
+    ("T_MSG_END", "КРАЈ ПОТЕЗА?  K ПОТВРЂУЈЕ, ESC ОДУСТАЈЕ"),
+    ("T_MSG_SERBIA", "НА ПОТЕЗУ ЈЕ СРБИЈА"),
+    ("T_MSG_AUSTRIA", "НА ПОТЕЗУ ЈЕ АУСТРОУГАРСКА"),
+    ("T_MSG_WON_SERBIA", "КРАЈ БИТКЕ. ПОБЕДИЛА ЈЕ СРБИЈА"),
+    ("T_MSG_WON_AUSTRIA", "КРАЈ БИТКЕ. ПОБЕДИЛА ЈЕ АУСТРОУГАРСКА"),
+    ("T_MSG_DRAW", "КРАЈ БИТКЕ. НЕРЕШЕНО"),
 ];
 
-/// Characters in a line of the side panel.
+/// Characters in a line of the side panel, and in the line of messages.
 const PANEL_CHARS: usize = 15;
+#[cfg(test)]
+const MESSAGE_CHARS: usize = 64;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
@@ -364,22 +393,15 @@ mod tests {
         let (c, _) = data(&m, &f).unwrap();
         assert!(c.contains("const unit_info_t unit_info"));
         for (name, t) in TEXTS {
-            if *name != "T_HELP" {
-                for line in t.split('\n') {
-                    assert!(line.chars().count() <= PANEL_CHARS, "{name}");
-                }
+            let most = if *name == "T_HELP" || name.starts_with("T_MSG_") {
+                MESSAGE_CHARS
+            } else {
+                PANEL_CHARS
+            };
+            for line in t.split('\n') {
+                assert!(line.chars().count() <= most, "{name}");
             }
         }
-        assert!(
-            TEXTS
-                .iter()
-                .find(|t| t.0 == "T_HELP")
-                .unwrap()
-                .1
-                .chars()
-                .count()
-                <= 64
-        );
         for u in &m.units {
             let lines = wrap(&u.name, PANEL_CHARS);
             assert!(lines.len() <= 3, "{}", u.name);

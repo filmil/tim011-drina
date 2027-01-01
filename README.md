@@ -10,8 +10,9 @@ It is loosely based on the Battle of Cer in August 1914, the first victory of
 the Allies in the First World War.
 
 The game is being written.
-Step 1 of [the plan](docs/design.md#steps) is done: the map, the units and a
-cursor that shows what is on a hex.
+Step 2 of [the plan](docs/design.md#steps) is on its way: two players take
+turns, and their units march, dig in and rest.
+Battles come next.
 
 ![The title](docs/mockups/1-title.png)
 ![The map](docs/mockups/2-map.png)
@@ -35,8 +36,10 @@ rested and supplied.
 
 The releases have `drina.img`, a diskette that starts the game when the
 TIM-011 is switched on.
-The keys of the keypad move the cursor; [docs/design.md](docs/design.md#the-cursor)
-lists them.
+The arrow keys or the keypad move the cursor.
+`M` marches, `U` digs in, `O` rests, the space bar goes to the next unit, and
+`K` ends the turn.
+`?` shows the keys, and [docs/design.md](docs/design.md#orders) has the rules.
 
 ## Building
 
