@@ -35,12 +35,15 @@ Austro-Hungarian units are dark with a bright frame.
 
 ## The map
 
-* 16 by 17 hexes, each 24 pixels wide, with rows 14 pixels apart.
+* 17 rows of hexes, each 24 pixels wide, with rows 14 pixels apart.
+  Even rows have 16 hexes, and odd rows have 15 and begin 12 pixels further
+  right.
   One hex is about four kilometers wide.
 * It shows the land between the Drina, the Sava, Šabac and Krupanj.
 * Terrain: plain, forest, hill, mountain and town.
-* Rivers and roads are on the sides or through the centers of hexes, as the
-  map data says.
+* Rivers are between hexes, and roads go from center to center.
+  `data/map.txt` has the map, the places and the units, and says how to read
+  it.
 * One unit stands on one hex.
 
 | Terrain | Cost to enter | Defense |
@@ -158,7 +161,7 @@ Three levels of skill differ in how much it looks at, never in the dice.
 Serbian in Cyrillic is the first language, and English is the second.
 All text is in tables, one for each language, and a test checks that each text
 fits its place.
-The letters come from our own font of 8 by 8 pixels.
+The letters come from our own font of 8 by 8 pixels, in `data/font.txt`.
 
 ## Sound
 
