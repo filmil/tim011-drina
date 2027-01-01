@@ -40,6 +40,8 @@ uint8_t unit_at(uint8_t col, uint8_t row);
 uint8_t place_at(uint8_t col, uint8_t row);
 /* The direction that a key gives the cursor, or NONE. */
 uint8_t key_direction(uint8_t key);
+/* Whether a key asks for the help. */
+uint8_t key_is_help(uint8_t key);
 /* Moves the cursor; returns 0 when the hex there is not in the game. */
 uint8_t cursor_move(uint8_t dir);
 

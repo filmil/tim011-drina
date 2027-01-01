@@ -54,6 +54,7 @@ fn cursor_block(col: u8, row: u8) -> (usize, usize) {
 /// Keys of the keypad: row and bit of the keyboard matrix.
 const KEYPAD_4: (usize, u8) = (7, 2);
 const KEYPAD_8: (usize, u8) = (8, 1);
+const KEYPAD_2: (usize, u8) = (10, 2);
 
 fn read(var: &str) -> Vec<u8> {
     let path = env::var(var).unwrap_or_else(|_| panic!("{var} is not set"));
@@ -254,6 +255,60 @@ fn the_screen_shows_the_map_and_the_units() {
         .filter(|&i| g.rom("_cursor_picture", i) != 0)
         .count();
     assert!(lit > 30, "the cursor has {lit} lit bytes");
+}
+
+/// The bytes of the side panel below the date.
+fn panel(g: &Game) -> Vec<u8> {
+    (97..128)
+        .flat_map(|c| (27..MAP_ROWS).map(move |r| (c, r)))
+        .map(|(c, r)| g.vram(c, r))
+        .collect()
+}
+
+#[test]
+fn the_cursor_cut_by_the_edge_of_the_map_leaves_it_whole() {
+    let mut g = Game::new();
+    g.start();
+    // From 14,9 up to the top row, where the cursor sticks out of the map.
+    for _ in 0..5 {
+        g.press(KEYPAD_8);
+    }
+    assert_eq!(g.cursor(), (14, 1));
+    g.m.type_text("q");
+    g.run(0.5);
+    assert_eq!(g.cursor(), (14, 0));
+    g.press(KEYPAD_2);
+    assert_eq!(g.cursor(), (14, 2));
+    // The cursor around 14,0 covers byte columns 86 to 93, from row 0.
+    let cx = (24 * 14 + 12) / 4 - CURSOR_COLS / 2;
+    for col in cx..cx + CURSOR_COLS {
+        for row in 0..12 {
+            assert_eq!(g.vram(col, row), g.expected(col, row), "{col},{row}");
+        }
+    }
+}
+
+#[test]
+fn the_help_comes_first_and_the_question_mark_brings_it_back() {
+    let mut g = Game::new();
+    g.start();
+    assert_eq!(g.peek("_help", 0), 1, "the help is shown at the start");
+    let help = panel(&g);
+    g.m.type_text("?");
+    g.run(0.5);
+    assert_eq!(g.peek("_help", 0), 0);
+    let unit = panel(&g);
+    assert_ne!(unit, help, "the panel shows the unit");
+    g.m.type_text("H");
+    g.run(0.5);
+    assert_eq!(panel(&g), help, "H brings the help back");
+    g.press(KEYPAD_4);
+    assert_eq!(g.peek("_help", 0), 0, "moving the cursor ends the help");
+    // The line of messages names the keys, and the help key.
+    let lit = (0..128)
+        .filter(|&c| (248..256).any(|r| g.vram(c, r) != 0))
+        .count();
+    assert!(lit > 50, "the line of messages has {lit} lit columns");
 }
 
 #[test]

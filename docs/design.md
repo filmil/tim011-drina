@@ -101,7 +101,16 @@ keyboard without a keypad.
 | 8 | W | two rows up |
 | 2 | X | two rows down |
 
+The arrow keys move it too: up and down by two rows, left and right by one
+hex.
+
 The frame does not leave the hexes of the game.
+
+The line at the bottom names these keys.
+At the start the side panel shows them too, with the help key.
+`?` or `H` shows the keys in the side panel, and shows the hex and its unit
+again.
+A key that moves the frame ends the help as well.
 
 ## Orders
 
@@ -207,8 +216,9 @@ The game has sounds for marching, rifles, guns and the telegraph.
 * The map without units is drawn when the game is built, and the diskette
   carries it as the video memory takes it.
   So it costs the program no memory.
-  The game draws units and the cursor over it, and saves what they cover
-  first, to put it back when they leave.
+  The game saves what the cursor covers before it draws the cursor, and
+  puts it back when the cursor leaves.
+  Units will do the same when they move, in step 2.
 * Saved games are on the same diskette, in five places.
 * `drina.com` is the same game for a CP/M diskette, if the program stays small
   enough for it.

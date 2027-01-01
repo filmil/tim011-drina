@@ -228,7 +228,8 @@ fn terrain_marks(s: &mut Screen, m: &Map, h: Hex) {
         Terrain::Forest => wood(s, c),
         Terrain::Hill => hill(s, c),
         Terrain::Mountain => mountain(s, c),
-        Terrain::Town => town(s, c),
+        // Towns come later, over the roads that lead into them.
+        Terrain::Town => {}
     }
 }
 
@@ -258,11 +259,11 @@ fn distance(p: (f64, f64), a: (i32, i32), b: (i32, i32)) -> f64 {
     ((p.0 - qx).powi(2) + (p.1 - qy).powi(2)).sqrt()
 }
 
-/// A river as a band: a big one has a pattern inside and a dark edge, a
-/// small one is a plain line.
-fn river(s: &mut Screen, r: &crate::map::River) {
+/// A river as a band: a big one has a pattern inside, a small one is a
+/// plain line. With `edge` only the dark edge of a big river is drawn.
+fn river(s: &mut Screen, r: &crate::map::River, edge: bool) {
     let w = river_width(&r.name);
-    let edge = if r.big { 1.6 } else { 0.0 };
+    let reach = if edge { w + 1.6 } else { w };
     for y in 0..MAP_BOTTOM {
         for x in 0..MAP_RIGHT {
             let d = r
@@ -270,12 +271,17 @@ fn river(s: &mut Screen, r: &crate::map::River) {
                 .windows(2)
                 .map(|seg| distance((x as f64, y as f64), seg[0], seg[1]))
                 .fold(f64::MAX, f64::min);
-            if d < w {
-                let level = if r.big && (x / 3 + y) % 3 == 0 { 1 } else { 2 };
-                s.set(x, y, level);
-            } else if d < w + edge {
-                s.set(x, y, 0);
+            if d >= reach {
+                continue;
             }
+            let level = if edge {
+                0
+            } else if r.big && (x / 3 + y) % 3 == 0 {
+                1
+            } else {
+                2
+            };
+            s.set(x, y, level);
         }
     }
 }
@@ -310,13 +316,23 @@ pub fn background(m: &Map, font: &Font) -> Screen {
             terrain_marks(&mut s, m, (c, r));
         }
     }
+    // The dark edges of the big rivers first, so that they do not cut the
+    // water where rivers meet.
+    for r in m.rivers.iter().filter(|r| r.big) {
+        river(&mut s, r, true);
+    }
     for r in m.rivers.iter().filter(|r| !r.big) {
-        river(&mut s, r);
+        river(&mut s, r, false);
     }
     for r in m.rivers.iter().filter(|r| r.big) {
-        river(&mut s, r);
+        river(&mut s, r, false);
     }
-    // A bridge: a bright bar from bank to bank.
+    for road in &m.roads {
+        for w in road.windows(2) {
+            s.line(center(w[0]), center(w[1]), (1, 1), 2, true);
+        }
+    }
+    // A bridge: a bright bar from bank to bank, over the road.
     for &(a, b) in &m.crossings {
         let (pa, pb) = (center(a), center(b));
         let mid = ((pa.0 + pb.0) / 2, (pa.1 + pb.1) / 2);
@@ -329,12 +345,7 @@ pub fn background(m: &Map, font: &Font) -> Screen {
             false,
         );
     }
-    for road in &m.roads {
-        for w in road.windows(2) {
-            s.line(center(w[0]), center(w[1]), (1, 1), 2, true);
-        }
-    }
-    // Towns again, over the roads that lead into them.
+    // Towns over the roads that lead into them.
     for h in m.hexes().filter(|&h| m.terrain(h) == Terrain::Town) {
         town(&mut s, center(h));
     }
@@ -513,6 +524,35 @@ mod tests {
         }
         // Each kind of terrain left some marks.
         assert!(s.px.iter().filter(|&&p| p != 0).count() > 5000);
+    }
+
+    #[test]
+    fn the_big_rivers_are_patterned_bands_and_towns_are_bright() {
+        let (m, f) = parts();
+        let s = &background(&m, &f);
+        // A point on the Drina, away from names: water on it and next to
+        // it, in both levels of the pattern.
+        let levels: std::collections::HashSet<u8> = (-3..=3)
+            .flat_map(|dx| (-2..=2).map(move |dy| (dx, dy)))
+            .map(|(dx, dy)| s.get(58 + dx, 163 + dy))
+            .collect();
+        assert!(levels.contains(&1) && levels.contains(&2), "{levels:?}");
+        // The houses of Šabac are bright.
+        let (x, y) = center((12, 4));
+        let bright = (-9..10)
+            .flat_map(|dx| (-4..5).map(move |dy| (dx, dy)))
+            .filter(|&(dx, dy)| s.get(x + dx, y + dy) == 3)
+            .count();
+        assert!(bright > 30, "{bright} bright pixels in Šabac");
+        // A mountain of Krupanj has a lit and a shaded slope.
+        let (x, y) = center((3, 16));
+        let lv: std::collections::HashSet<u8> = (-12..12)
+            .flat_map(|dx| (-6..6).map(move |dy| s.get(x + dx, y + dy)))
+            .collect();
+        assert!(
+            lv.contains(&3) && lv.contains(&2) && lv.contains(&1),
+            "{lv:?}"
+        );
     }
 
     #[test]

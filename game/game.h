@@ -9,7 +9,8 @@
 
 /* video.s */
 extern uint8_t vx, vy, vw, vh, vmode, vfv;
-extern const uint8_t *vsrc;
+/* The source of V_COPY and V_OR, and the target of V_SAVE. */
+extern uint8_t *vsrc;
 extern uint16_t vstride;
 void vblit(void);
 enum { V_COPY, V_OR, V_FILL, V_SAVE };
@@ -28,5 +29,7 @@ void draw_screen(void);
 void draw_cursor(void);
 void erase_cursor(void);
 void draw_panel(void);
+/* main.c: whether the side panel shows the help. */
+extern uint8_t help;
 
 #endif
