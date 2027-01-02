@@ -3,7 +3,7 @@
 //! Makes the data of the game from `data/map.txt` and `data/font.txt`.
 //!
 //! ```text
-//! gen MAP FONT DATA.c DATA.h IMAGE.bin
+//! gen MAP FONT VERSION DATA.c DATA.h IMAGE.bin
 //! gen --preview MAP FONT OUT.pgm
 //! ```
 //!
@@ -117,16 +117,16 @@ fn run(args: &[String]) -> Result<(), String> {
             let (map, font) = (Map::parse(&read(m)?)?, Font::parse(&read(f)?)?);
             write(out, pgm(&preview(&map, &font)))
         }
-        [m, f, c, h, s] => {
+        [m, f, v, c, h, s] => {
             let (map, font) = (Map::parse(&read(m)?)?, Font::parse(&read(f)?)?);
             map.check()?;
-            let (c_text, h_text) = data(&map, &font)?;
+            let (c_text, h_text) = data(&map, &font, &read(v)?)?;
             write(c, c_text)?;
             write(h, h_text)?;
             write(s, art::background(&map, &font).video())
         }
         _ => Err(
-            "usage: gen MAP FONT DATA.c DATA.h IMAGE.bin, or gen --preview MAP FONT OUT.pgm".into(),
+            "usage: gen MAP FONT VERSION DATA.c DATA.h IMAGE.bin, or gen --preview MAP FONT OUT.pgm".into(),
         ),
     }
 }
@@ -174,10 +174,28 @@ fn grid(out: &mut String, name: &str, f: impl Fn((usize, usize)) -> u8) {
     out.push_str("};\n\n");
 }
 
+/// What the help says about the version. Only a release has one.
+fn version_text(version: &str) -> Result<String, String> {
+    let text = match version {
+        "" => "ПРОБНА ВЕРЗИЈА".into(),
+        v => format!("ВЕРЗИЈА {v}"),
+    };
+    if text.chars().count() > PANEL_CHARS {
+        return Err(format!("{text:?} does not fit the panel"));
+    }
+    Ok(text)
+}
+
 /// The C source and header of the data.
-fn data(m: &Map, font: &Font) -> Result<(String, String), String> {
+fn data(m: &Map, font: &Font, version: &str) -> Result<(String, String), String> {
     let mut texts: Vec<Vec<u8>> = Vec::new();
-    for (_, t) in TEXTS {
+    let version = version_text(version)?;
+    let named: Vec<_> = TEXTS
+        .iter()
+        .copied()
+        .chain([("T_VERSION", version.as_str())])
+        .collect();
+    for (_, t) in &named {
         texts.push(font.encode(t)?);
     }
     let unit_text = texts.len();
@@ -217,7 +235,7 @@ fn data(m: &Map, font: &Font) -> Result<(String, String), String> {
         "#define G_END {END}\n#define G_NEWLINE {}",
         font::NEWLINE
     );
-    for (i, (name, _)) in TEXTS.iter().enumerate() {
+    for (i, (name, _)) in named.iter().enumerate() {
         let _ = writeln!(h, "#define {name} {i}");
     }
     let _ = writeln!(
@@ -390,7 +408,7 @@ mod tests {
     #[test]
     fn every_text_has_its_letters_and_fits_the_panel() {
         let (m, f) = parts();
-        let (c, _) = data(&m, &f).unwrap();
+        let (c, _) = data(&m, &f, "").unwrap();
         assert!(c.contains("const unit_info_t unit_info"));
         for (name, t) in TEXTS {
             let most = if *name == "T_HELP" || name.starts_with("T_MSG_") {
@@ -414,6 +432,16 @@ mod tests {
         for p in &m.places {
             assert!(p.name.chars().count() <= PANEL_CHARS, "{}", p.name);
         }
+    }
+
+    #[test]
+    fn the_version_is_in_the_data() {
+        let (m, f) = parts();
+        assert_eq!(version_text("").unwrap(), "ПРОБНА ВЕРЗИЈА");
+        assert_eq!(version_text("1.20.3").unwrap(), "ВЕРЗИЈА 1.20.3");
+        assert!(version_text("10.20.30").is_err());
+        let all = |v| data(&m, &f, v).unwrap().0;
+        assert_ne!(all(""), all("1.20.3"));
     }
 
     #[test]

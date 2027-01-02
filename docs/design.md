@@ -118,7 +118,9 @@ The arrows alone reach every hex.
 The frame does not leave the hexes of the game.
 
 The line at the bottom names these keys.
-At the start the side panel shows them too, with the help key.
+At the start the side panel shows them too, with the help key and the version of
+the game.
+A build that is not a release says "ПРОБНА ВЕРЗИЈА" there.
 `?` or `H` shows the keys in the side panel, and shows the hex and its unit
 again.
 A key that moves the frame ends the help as well.

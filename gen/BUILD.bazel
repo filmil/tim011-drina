@@ -30,6 +30,7 @@ rust_test(
 genrule(
     name = "data",
     srcs = [
+        "//build:version",
         "//data:map.txt",
         "//data:font.txt",
     ],
@@ -38,7 +39,7 @@ genrule(
         "data.h",
         "image.bin",
     ],
-    cmd = "$(execpath :gen) $(execpath //data:map.txt) $(execpath //data:font.txt) $(OUTS)",
+    cmd = "$(execpath :gen) $(execpath //data:map.txt) $(execpath //data:font.txt) $(execpath //build:version) $(OUTS)",
     tools = [":gen"],
 )
 

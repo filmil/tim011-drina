@@ -322,6 +322,14 @@ fn the_help_comes_first_and_the_question_mark_brings_it_back() {
             assert!((row..row + 8).any(|r| g.vram(col, r) != 0), "{col},{row}");
         }
     }
+    // The version is between the orders and the side that gives them.
+    let rows = |r: std::ops::Range<usize>| {
+        r.flat_map(|r| (97..128).map(move |c| (c, r)))
+            .filter(|&(c, r)| g.vram(c, r) != 0)
+            .count()
+    };
+    assert!(rows(203..211) > 30, "the version");
+    assert_eq!((rows(200..203), rows(211..215)), (0, 0), "around it");
     g.m.type_text("?");
     g.run(0.5);
     assert_eq!(g.peek("_help", 0), 0);
