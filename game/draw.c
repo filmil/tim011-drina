@@ -307,6 +307,7 @@ static void draw_help(void)
     text(PANEL_COL, 96, texts[T_HELP_ROWS], MID);
     text(PANEL_COL, 129, texts[T_HELP_KEY], MID);
     text(PANEL_COL, 146, texts[T_HELP_ORDERS], MID);
+    text(PANEL_COL, 203, texts[T_VERSION], MID);
 }
 
 /* An order that the player can give: its first letter is the key. */

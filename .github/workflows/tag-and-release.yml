@@ -58,7 +58,9 @@ jobs:
 
       - name: Test
         if: ${{ steps.next.outputs.new_tag != '' }}
-        run: bazel test //...
+        env:
+          VERSION: ${{ steps.next.outputs.new_version }}
+        run: bazel test "--//build:version=${VERSION}" //...
 
       - name: Build the release
         if: ${{ steps.next.outputs.new_tag != '' }}
@@ -67,7 +69,7 @@ jobs:
           VERSION: ${{ steps.next.outputs.new_version }}
         run: |
           set -o errexit -o nounset -o pipefail
-          bazel build //disk:drina_img
+          bazel build "--//build:version=${VERSION}" //disk:drina_img
           mkdir -p dist
           cp bazel-bin/disk/drina.img dist/
           git archive --format=tar.gz --prefix="tim011-drina-${VERSION}/" \
