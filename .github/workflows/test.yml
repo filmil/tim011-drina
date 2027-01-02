@@ -52,6 +52,10 @@ jobs:
       - name: Test
         run: bazel test //...
 
+      # As the release workflow does it, with a number that uses more digits.
+      - name: Test with a version
+        run: bazel test --//build:version=1.20.3 //...
+
       # All modules have to be in the Bazel Central Registry, so that others
       # can use this one without another registry.
       - name: Check where the modules come from
